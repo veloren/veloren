@@ -9,7 +9,7 @@ use bytemuck::{Pod, Zeroable};
 use std::mem;
 use vek::*;
 
-pub const VERT_PAGE_SIZE: u32 = 256;
+pub const VERT_PAGE_SIZE: u32 = 24;
 
 #[repr(C)]
 #[derive(Copy, Clone, Debug, Zeroable, Pod)]
@@ -101,10 +101,11 @@ pub struct Instance {
     inst_mat3: [f32; 4],
     inst_glow: [f32; 4],
     pos_meta: u32,
-    inst_vert_page: u32,
     inst_light: f32,
     model_wind_sway: f32,
     model_z_scale: f32,
+    model_vox: [u32; 4],
+    model_offset: [f32; 3],
 }
 
 impl Instance {
@@ -112,10 +113,11 @@ impl Instance {
         mat: Mat4<f32>,
         wind_sway: f32,
         z_scale: f32,
+        (vox_size, vox_index): (Vec3<u32>, u32),
+        offset: Vec3<f32>,
         pos: Vec3<i32>,
         light: f32,
         glow: (Vec3<f32>, f32),
-        vert_page: u32,
         is_door: bool,
         is_mirrored: bool,
     ) -> Self {
@@ -133,25 +135,27 @@ impl Instance {
                 | ((((pos.z + EXTRA_NEG_Z).clamp(0, 1 << 16) as u32) & 0xFFFF) << 12)
                 | ((u32::from(is_door) & 1) << 28)
                 | ((u32::from(is_mirrored) & 1) << 29),
-            inst_vert_page: vert_page,
             inst_light: light,
             model_wind_sway: wind_sway,
             model_z_scale: z_scale,
+            model_vox: [vox_size.x, vox_size.y, vox_size.z, vox_index],
+            model_offset: offset.into_array(),
         }
     }
 
     fn desc<'a>() -> wgpu::VertexBufferLayout<'a> {
-        const ATTRIBUTES: [wgpu::VertexAttribute; 10] = wgpu::vertex_attr_array![
+        const ATTRIBUTES: [wgpu::VertexAttribute; 11] = wgpu::vertex_attr_array![
             0 => Float32x4,
             1 => Float32x4,
             2 => Float32x4,
             3 => Float32x4,
             4 => Float32x4,
             5 => Uint32,
-            6 => Uint32,
+            6 => Float32,
             7 => Float32,
             8 => Float32,
-            9 => Float32,
+            9 => Uint32x4,
+            10 => Float32x3
         ];
         wgpu::VertexBufferLayout {
             array_stride: mem::size_of::<Self>() as wgpu::BufferAddress,
@@ -167,10 +171,11 @@ impl Default for Instance {
             Mat4::identity(),
             0.0,
             0.0,
+            (Vec3::zero(), 0),
+            Vec3::zero(),
             Vec3::zero(),
             1.0,
             (Vec3::zero(), 0.0),
-            0,
             false,
             false,
         )

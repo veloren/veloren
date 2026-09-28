@@ -27,7 +27,7 @@
 layout(location = 0) in vec3 f_pos;
 layout(location = 1) flat in vec3 f_norm;
 layout(location = 2) flat in float f_select;
-layout(location = 3) in vec2 f_uv_pos;
+layout(location = 3) in ivec4 f_vox;
 layout(location = 4) in vec4 f_inst_glow;
 layout(location = 5) in float f_inst_light;
 layout(location = 6) in vec3 m_pos;
@@ -35,6 +35,12 @@ layout(location = 6) in vec3 m_pos;
 #ifdef EXPERIMENTAL_DISCARDTRANSPARENCY
 layout(location = 7) flat in uint f_inst_idx;
 #endif
+layout(location = 8) flat in uint f_norm_idx;
+layout(location = 9) in vec3 f_ray_dir;
+layout(location = 10) flat in vec4 f_inst_mat0;
+layout(location = 11) flat in vec4 f_inst_mat1;
+layout(location = 12) flat in vec4 f_inst_mat2;
+layout(location = 13) flat in vec4 f_inst_mat3;
 
 layout(set = 2, binding = 0)
 uniform texture2D t_col_light;
@@ -50,6 +56,104 @@ layout(location = 1) out uvec4 tgt_mat;
 
 const float FADE_DIST = 32.0;
 
+const int WRAP_W_EXP = 10;
+const int WRAP_W = 1 << 10;
+const float TMAX = 1000.0;
+const uint VOXEL_NONE = 255;
+
+struct Ray {
+    vec3 origin, dir, inv_dir;
+};
+
+ivec3 imix(ivec3 a, ivec3 b, bvec3 c) {
+    return ivec3(
+        c.x ? b.x : a.x,
+        c.y ? b.y : a.y,
+        c.z ? b.z : a.z
+    );
+    // return ivec3(mix(a, b, ivec3(c)));
+}
+
+vec4 get_tex(int index) {
+    ivec2 tex_coord = ivec2(index & (WRAP_W - 1), index >> WRAP_W_EXP);
+    vec4 tex = texelFetch(sampler2D(t_col_light, s_col_light), tex_coord, 0);
+    return tex;
+}
+
+uint get_voxel(ivec3 coord) {
+    // z-first
+    int index = coord.z + (coord.y + coord.x * f_vox.y) * f_vox.z;
+    int tex_index = f_vox.w + index >> 2;
+    return uint(get_tex(tex_index)[index & 3] * 255.0);
+    // return coord == ivec3(0) ? 0u : VOXEL_NONE;
+    // return coord.xy == ivec2(1) ? 0u : VOXEL_NONE;
+    // return coord.xyz == coord.zxy ? 0u : VOXEL_NONE;
+    // return sin(coord.x * 0.7) * 3 > coord.z ? 0u : VOXEL_NONE;
+}
+
+uint dda(Ray ray, ivec3 size, uint axismin, out float t_hit, out uint i) {
+    bvec3 is_dir_neg = ray.dir < vec3(0);
+    ivec3 coord_step = imix(ivec3(1), ivec3(-1), is_dir_neg);
+    ivec3 hit_axes_offset = imix(ivec3(1), ivec3(0), is_dir_neg);
+
+    // vec3 ray_start = fma(ray.dir, vec3(max(0, aabb_hit.tmin)), ray.origin);
+    vec3 ray_start = ray.origin;
+    // voxel that where the ray is
+    ivec3 coord = ivec3(floor(ray_start));
+
+    // if aabb_hit.tmin > 0 {
+    //     coord[aabb_hit.axismin] = select(bmin, bmax - 1, is_dir_neg)[aabb_hit.axismin];
+    // }
+    coord[axismin] = imix(ivec3(0), size - 1, is_dir_neg)[axismin];
+    // coord = clamp(coord, ivec3(0), size - 1);
+
+    vec3 t = mix((vec3(coord + hit_axes_offset) - ray.origin) * ray.inv_dir, vec3(TMAX), vec3(ray.dir == vec3(0)));
+
+    vec3 t_step = abs(ray.inv_dir);
+    uint axis = axismin;
+    ivec3 end = imix(size, ivec3(-1), is_dir_neg);
+
+    i = 0;
+    while (true) {
+        uint voxel = get_voxel(coord);
+        if (voxel != VOXEL_NONE) {
+            t_hit = t[axis] - t_step[axis];
+            return voxel;
+            // return DdaHitResult(true, t_hit, axis, coord);
+        }
+        i += 1;
+
+        if (t.x < t.y) {
+            if (t.x < t.z) {
+                axis = 0;
+                coord.x += coord_step.x;
+                if (coord.x == end.x) break;
+                t.x += t_step.x;
+            } else {
+                axis = 2;
+                coord.z += coord_step.z;
+                if (coord.z == end.z) break;
+                t.z += t_step.z;
+            }
+        } else {
+            if (t.y < t.z) {
+                axis = 1;
+                coord.y += coord_step.y;
+                if (coord.y == end.y) break;
+                t.y += t_step.y;
+            } else {
+                axis = 2;
+                coord.z += coord_step.z;
+                if (coord.z == end.z) break;
+                t.z += t_step.z;
+            }
+        }
+    }
+
+    t_hit = TMAX;
+    return VOXEL_NONE;
+}
+
 void main() {
     #ifdef EXPERIMENTAL_DISCARDTRANSPARENCY
         float dither_factor = 1.0 - clamp((distance(focus_pos.xy, f_pos.xy) - (sprite_render_distance - FADE_DIST)) / FADE_DIST, 0, 1);
@@ -58,12 +162,65 @@ void main() {
         }
     #endif
 
+    mat4 f_inst_mat;
+    f_inst_mat[0] = f_inst_mat0;
+    f_inst_mat[1] = f_inst_mat1;
+    f_inst_mat[2] = f_inst_mat2;
+    f_inst_mat[3] = f_inst_mat3;
+
+    float t;
+    vec3 dir = f_ray_dir;
+    // dir = vec3(0);
+    // dir[f_norm_idx % 3] = f_norm_idx / 3 == 0 ? 1 : -1;
+    uint hit_axis = f_norm_idx % 3;
+    uint i = 0;
+    uint mat_id = dda(Ray(m_pos, dir, 1 / dir), f_vox.xyz, hit_axis, t, i);
+
+    if (mat_id == VOXEL_NONE) {
+        discard;
+    }
+
+    // ray - sphere
+    // vec3 m = m_pos - vec3(4.0);
+    // float descriminent = 4 * (pow(dot(m, dir), 2) - dot(dir, dir) * (dot(m, m) - pow(4, 2)));
+    // if (descriminent < 0.0) {
+    //     discard;
+    // }
+
+    vec3 advance = dir * t;
+    vec3 hit_world = (f_inst_mat * vec4(m_pos + advance, 1)).xyz - focus_off.xyz;
+    vec4 clip_pos = all_mat * vec4(hit_world, 1);
+    float depth = clip_pos.z / clip_pos.w;
+    gl_FragDepth = depth;
+    // float t_hit = length((f_inst_mat * vec4(advance, 0)).xyz);
+
+    // mat_id = 0;
+    int size = f_vox.x * f_vox.y * f_vox.z;
+    int index = f_vox.w + size >> 2 + int(size & 3);
+    vec4 raw = get_tex(index + int(mat_id));
+
     float f_ao;
     uint material = 0xFFu;
-    vec3 f_col = greedy_extract_col_light_figure(t_col_light, s_col_light, f_uv_pos, f_ao, material);
-    
+    vec3 f_col = raw_extract_col_light_figure(raw, f_ao, material);
+
+#define EXPERIMENTAL_BAREMINIMUM
+
 #ifdef EXPERIMENTAL_BAREMINIMUM
     tgt_color = vec4(simple_lighting(f_pos.xyz, f_col, f_ao), 1);
+    tgt_color = vec4(f_col, 1);
+    // tgt_color = vec4(m_pos, 1);
+    // tgt_color = vec4(vec3(mat_id / 8), 1);
+    // tgt_color = vec4(vec3(i) / 16, 1);
+    // tgt_color = vec4(vec3(depth), 1);
+    // tgt_color = vec4(max(dir, vec3(0)), 1);
+    // tgt_color = vec4(step(1, max(dir, vec3(0))), 1);
+    // tgt_color = vec4(vec3(hit_axis) / 3.0, 1);
+    // tgt_color = vec4(vec3(f_norm_idx / 3) / 2.0, 1);
+    // tgt_color = vec4(floor(m_pos) / vec3(f_vox.xyz), 1);
+
+    // if (m_pos[hit_axis] == 0 || m_pos[hit_axis] == f_vox.xyz[hit_axis]) {
+    //     tgt_color.rgb = vec3(1, 0, 0);
+    // }
 #else
 
     vec3 cam_to_frag = normalize(f_pos - cam_pos.xyz);
@@ -148,7 +305,7 @@ void main() {
 
     float render_alpha = 1.0;
     uint render_mat = MAT_FIGURE;
-    
+
     if ((material & 31u) != 0) {
         apply_cell_material(material, f_pos, f_norm, surf_color, emitted_light, render_alpha, render_mat);
     }

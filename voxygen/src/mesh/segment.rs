@@ -229,7 +229,7 @@ pub fn generate_mesh_base_vol_sprite<'a: 'b, 'b, V>(
         bool,
     ),
     offset: Vec3<f32>,
-) -> MeshGen<SpriteVertex, SpriteVertex, TerrainVertex, ()>
+) -> (Vec<u8>, Vec<[u8; 4]>, Vec3<i32>)
 where
     V: BaseVol<Vox = Cell> + ReadVol + SizedVol + 'a,
 {
@@ -263,22 +263,39 @@ where
         greedy_size - 1
     );
 
-    let (flat, flat_get) = {
-        let (w, h, d) = (greedy_size + 2).into_tuple();
-        let flat = {
-            let mut flat = vec![Cell::empty(); (w * h * d) as usize];
+    let size = greedy_size + 2;
+    let (flat, flat_get, flat_ref, flat_pallete) = {
+        let (w, h, d) = size.into_tuple();
+        let mut flat = vec![Cell::empty(); (w * h * d) as usize];
+        let mut flat_ref = vec![u8::MAX; (w * h * d) as usize];
+        let mut flat_pallete = Vec::with_capacity(256);
+        {
             let mut i = 0;
             for x in -1..greedy_size.x + 1 {
                 for y in -1..greedy_size.y + 1 {
                     for z in -1..greedy_size.z + 1 {
                         let wpos = lower_bound + Vec3::new(x, y, z);
-                        let block = vol.get(wpos).copied().unwrap_or_else(|_| Cell::empty());
+                        let block = vol
+                            .get(wpos)
+                            .copied()
+                            .inspect(|&cell| {
+                                if cell.is_filled() {
+                                    flat_ref[i] = flat_pallete
+                                        .iter()
+                                        .position(|&c| c == cell)
+                                        .unwrap_or_else(|| {
+                                            let i = flat_pallete.len();
+                                            flat_pallete.push(cell);
+                                            i
+                                        }) as u8;
+                                }
+                            })
+                            .unwrap_or_else(|_| Cell::empty());
                         flat[i] = block;
                         i += 1;
                     }
                 }
             }
-            flat
         };
 
         let flat_get = move |flat: &Vec<Cell>, Vec3 { x, y, z }| match flat
@@ -289,8 +306,26 @@ where
             None => panic!("x {} y {} z {} d {} h {}", x, y, z, d, h),
         };
 
-        (flat, flat_get)
+        let make_face_texel = |cell: Cell| {
+            let darkness = 0.0;
+            let light = (darkness * 31.5) as u8;
+            let surf = cell.get_surf().unwrap_or(CellSurface::Matte);
+            TerrainVertex::make_col_light_figure(
+                light,
+                cell.get_color().unwrap_or_else(Rgb::zero),
+                surf,
+            )
+        };
+
+        let flat_pallete = flat_pallete
+            .into_iter()
+            .map(|cell| make_face_texel(cell))
+            .collect();
+
+        (flat, flat_get, flat_ref, flat_pallete)
     };
+
+    return (flat_ref, flat_pallete, size);
 
     // NOTE: Cast to usize is safe because of previous check, since all values fit
     // into u16 which is safe to cast to usize.
@@ -343,8 +378,6 @@ where
             *col_light = TerrainVertex::make_col_light_figure(light, get_color(flat, pos), surf);
         },
     });
-
-    (Mesh::new(), Mesh::new(), Mesh::new(), ())
 }
 
 pub fn generate_mesh_base_vol_particle<'a: 'b, 'b, V>(

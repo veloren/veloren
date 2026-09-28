@@ -24,10 +24,11 @@ layout(location = 3) in vec4 inst_mat3;
 layout(location = 4) in vec4 inst_glow;
 // TODO: is there a better way to pack the various vertex attributes?
 layout(location = 5) in uint inst_pos_meta;
-layout(location = 6) in uint inst_vert_page; // NOTE: this could fit in less bits
-layout(location = 7) in float inst_light;
-layout(location = 8) in float model_wind_sway; // NOTE: this only varies per model
-layout(location = 9) in float model_z_scale; // NOTE: this only varies per model
+layout(location = 6) in float inst_light;
+layout(location = 7) in float model_wind_sway; // NOTE: this only varies per model
+layout(location = 8) in float model_z_scale; // NOTE: this only varies per model
+layout(location = 9) in uvec4 model_vox; // NOTE: this could fit in less bits
+layout(location = 10) in vec3 model_offset; // NOTE: this could fit in less bits
 
 layout(set = 0, binding = 15) restrict readonly buffer sprite_verts {
     uvec2 verts[];
@@ -44,14 +45,21 @@ uniform u_terrain_locals {
 layout(location = 0) out vec3 f_pos;
 layout(location = 1) flat out vec3 f_norm;
 layout(location = 2) flat out float f_select;
-layout(location = 3) out vec2 f_uv_pos;
+layout(location = 3) out ivec4 f_vox;
 layout(location = 4) out vec4 f_inst_glow;
 layout(location = 5) out float f_inst_light;
 layout(location = 6) out vec3 m_pos;
 #ifdef EXPERIMENTAL_DISCARDTRANSPARENCY
 layout(location = 7) flat out uint f_inst_idx;
 #endif
+layout(location = 8) flat out uint f_norm_idx;
+layout(location = 9) out vec3 f_ray_dir;
+layout(location = 10) flat out vec4 f_inst_mat0;
+layout(location = 11) flat out vec4 f_inst_mat1;
+layout(location = 12) flat out vec4 f_inst_mat2;
+layout(location = 13) flat out vec4 f_inst_mat3;
 
+// const float SCALE = 0;
 const float SCALE = 1.0 / 11.0;
 const float SCALE_FACTOR = pow(SCALE, 1.3) * 0.2;
 
@@ -88,6 +96,7 @@ void main() {
     inst_mat[3] = inst_mat3;
 
     inst_mat = model_mat * inst_mat;
+    mat4 f_inst_mat = inst_mat;
 
     // Worldpos of the chunk that this sprite is in
     vec3 chunk_offs = -focus_off.xyz;
@@ -104,7 +113,7 @@ void main() {
     }
 
     // Index of the vertex data in the 1D vertex texture
-    int vertex_index = int(vert_page_index | (inst_vert_page * VERT_PAGE_SIZE));
+    uint vertex_index = vert_page_index;
 
     uvec2 pos_atlas_pos_norm_ao = verts[vertex_index];
     uint v_pos_norm = pos_atlas_pos_norm_ao.x;
@@ -118,10 +127,12 @@ void main() {
         float((v_pos_norm >> 16) & 0x0FFFu) - VERT_EXTRA_NEG_Z
     );
 
+    v_pos *= vec3(model_vox.xyz);
+
     // Position of the sprite block in the chunk
     // Used for highlighting the selected sprite, and for opening doors
     vec3 sprite_pos = inst_mat[3].xyz + chunk_offs;
-    
+
     #ifdef EXPERIMENTAL_DISCARDTRANSPARENCY
     #else
         const float FADE_DIST = 12.0;
@@ -131,7 +142,7 @@ void main() {
             v_pos *= 0.0;
         }
     #endif
-    
+
     m_pos = v_pos;
 
     // Determine normal
@@ -148,7 +159,9 @@ void main() {
     } else {
         norm = (inst_mat[2].xyz);
     }
-    f_norm = normalize(mix(-norm, norm, v_pos_norm >> 29u & 1u));
+    uint is_pos_side = v_pos_norm >> 29u & 1u;
+    f_norm_idx = index % 3 + 3 * is_pos_side;
+    f_norm = normalize(mix(-norm, norm, is_pos_side));
 
     #ifndef EXPERIMENTAL_BAREMINIMUM
         if ((inst_pos_meta & (1 << 28)) != 0) {
@@ -171,29 +184,41 @@ void main() {
                 vec3 delta = vec3(5.5, 0, 0);
                 v_pos = (rot_z * (v_pos + delta)) - delta;
                 f_norm = rot_z * f_norm;
+
+                mat4 rot_z_off = mat4(
+                    vec4(rot_z[0], 0),
+                    vec4(rot_z[1], 0),
+                    vec4(rot_z[2], 0),
+                    vec4(rot_z * delta - delta, 1)
+                );
+                f_inst_mat = rot_z_off * f_inst_mat;
+                // f_inst_mat *= rot_z_off;
             }
         }
     #endif
 
     // Transform into chunk space and scale
     f_pos = (inst_mat * vec4(v_pos, 1.0)).xyz;
+    f_ray_dir = m_pos - (inverse(inst_mat) * vec4(cam_pos.xyz + focus_off.xyz, 1)).xyz;
     // Transform info world space
     f_pos += chunk_offs;
+
+    vec3 offset = vec3(0);
 
     #ifndef EXPERIMENTAL_BAREMINIMUM
         #ifdef EXPERIMENTAL_TERRAINPOP
             // Terrain 'pop-in' effect
-            f_pos.z -= 250.0 * (1.0 - min(1.0001 - 0.02 / pow(time_since(load_time), 10.0), 1.0));
+            offset.z -= 250.0 * (1.0 - min(1.0001 - 0.02 / pow(time_since(load_time), 10.0), 1.0));
         #endif
     #endif
 
     #ifdef EXPERIMENTAL_CURVEDWORLD
-        f_pos.z -= pow(distance(f_pos.xy + focus_off.xy, focus_pos.xy + focus_off.xy) * 0.05, 2);
+        offset.z -= pow(distance(f_pos.xy + focus_off.xy, focus_pos.xy + focus_off.xy) * 0.05, 2);
     #endif
 
     #ifndef EXPERIMENTAL_BAREMINIMUM
         // Wind sway effect
-        f_pos.xy += (wind_vel * 0.35 + vec2(
+        offset.xy += (wind_vel * 0.35 + vec2(
             wind_wave(f_pos.y * 0.1, 0.9, wind_vel.x, wind_vel.y),
             wind_wave(f_pos.x * 0.1, 1.1, wind_vel.y, wind_vel.x)
         ))
@@ -210,13 +235,19 @@ void main() {
 
             float push_dist = max(1.0 - min_entity.w, 0.0);
 
-            f_pos.xy += normalize(center - min_entity.xy) * v_pos.z * model_z_scale * SCALE_FACTOR * PUSH_FACTOR * push_dist;
+            offset.xy += normalize(center - min_entity.xy) * v_pos.z * model_z_scale * SCALE_FACTOR * PUSH_FACTOR * push_dist;
         }
     #endif
 
-    // Expand atlas tex coords to floats
-    // NOTE: Could defer to fragment shader if we are vert heavy
-    f_uv_pos = vec2((uvec2(v_atlas_pos) >> uvec2(0, 16)) & uvec2(0xFFFFu, 0xFFFFu));;
+    f_pos += offset;
+
+    f_inst_mat[3] += vec4(offset, 0);
+    f_inst_mat0 = f_inst_mat[0];
+    f_inst_mat1 = f_inst_mat[1];
+    f_inst_mat2 = f_inst_mat[2];
+    f_inst_mat3 = f_inst_mat[3];
+
+    f_vox = ivec4(model_vox);
 
     // Select glowing
     f_select = (select_pos.w > 0 && select_pos.xyz == floor(sprite_pos)) ? 1.0 : 0.0;

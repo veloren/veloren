@@ -12,7 +12,7 @@ use crate::{
     },
     render::{
         AltIndices, CullingMode, FigureSpriteAtlasData, FirstPassDrawer, FluidVertex, GlobalModel,
-        Instances, LodData, Mesh, Model, RenderError, Renderer, SPRITE_VERT_PAGE_SIZE,
+        Instances, LodData, Mesh, Model, Quad, RenderError, Renderer, SPRITE_VERT_PAGE_SIZE,
         SpriteDrawer, SpriteGlobalsBindGroup, SpriteInstance, SpriteVertex, SpriteVerts,
         TerrainAtlasData, TerrainLocals, TerrainShadowDrawer, TerrainVertex,
         pipelines::{self, AtlasData, AtlasTextures},
@@ -30,7 +30,7 @@ use common::{
     figure::Segment,
     spiral::Spiral2d,
     terrain::{Block, SpriteKind, TerrainChunk},
-    vol::{BaseVol, ReadVol, RectRasterableVol, SampleVol},
+    vol::{BaseVol, ReadVol, RectRasterableVol, SampleVol, SizedVol},
     volumes::vol_grid_2d::{VolGrid2d, VolGrid2dError},
 };
 use common_base::{prof_span, span};
@@ -223,23 +223,20 @@ pub(super) fn get_sprite_instances<'a, I: 'a>(
                 .translated_3d(
                     rel_pos + Vec3::new(0.5, 0.5, 0.0)
                 );
-            // Add an instance for each page in the sprite model
-            for page in model_data.vert_pages.clone() {
-                // TODO: could be more efficient to create once outside this loop and clone
-                // while modifying vert_page?
-                let instance = SpriteInstance::new(
-                    mat,
-                    data.wind_sway,
-                    model_data.scale.z,
-                    rel_pos.as_(),
-                    light,
-                    glow,
-                    page,
-                    sprite.is_door(),
-                    mirror.map(|e| (e < 0.0) as u32).sum() % 2 == 1,
-                );
-                set_instance(lod_level, instance, wpos);
-            }
+            // Add an instance for the sprite model
+            let instance = SpriteInstance::new(
+                mat,
+                data.wind_sway,
+                model_data.scale.z,
+                (model_data.vox_size, model_data.vox_index),
+                model_data.offset,
+                rel_pos.as_(),
+                light,
+                glow,
+                sprite.is_door(),
+                mirror.map(|e| (e < 0.0) as u32).sum() % 2 == 1,
+            );
+            set_instance(lod_level, instance, wpos);
         }
     }
 }
@@ -494,6 +491,24 @@ impl SpriteRenderContext {
                 crate::mesh::greedy::sprite_config(),
             );
             let mut sprite_mesh = Mesh::new();
+            let mut pallete = Vec::new();
+
+            let verts = [[0, 0], [1, 0], [1, 1], [0, 1]];
+            let quads = [
+                verts.map(|[x, y]| Vec3::new(1, x, y)), // +X
+                verts.map(|[x, y]| Vec3::new(y, 1, x)), // +Y
+                verts.map(|[x, y]| Vec3::new(x, y, 1)), // +Z
+                verts.map(|[y, x]| Vec3::new(0, x, y)), // -X flip xy
+                verts.map(|[y, x]| Vec3::new(y, 0, x)), // -Y flip xy
+                verts.map(|[y, x]| Vec3::new(x, y, 0)), // -Z flip xy
+            ];
+            for (i, quad) in quads.iter().enumerate() {
+                let mut normal = Vec3::zero();
+                normal[i % 3] = if i / 3 == 0 { 1.0 } else { -1.0 };
+                let [a, b, c, d] =
+                    quad.map(|v| SpriteVertex::new(Vec2::zero(), v.map(|x| x as f32), normal));
+                sprite_mesh.push_quad(Quad::new(a, b, c, d));
+            }
 
             let mut config_to_data = |sprite_model_config: &_| {
                 let SpriteModelConfig {
@@ -534,33 +549,31 @@ impl SpriteRenderContext {
                         };
 
                     // Get starting page count of opaque mesh
-                    let start_page_num =
-                        sprite_mesh.vertices().len() / SPRITE_VERT_PAGE_SIZE as usize;
+                    let start_page_num = pallete.len();
                     // Mesh generation exclusively acts using side effects; it
                     // has no interesting return value, but updates the mesh.
-                    generate_mesh_base_vol_sprite(
+                    let (flat_ref, flat_pallete, size) = generate_mesh_base_vol_sprite(
                         Segment::from_vox_model_index(model, 0, Some(custom_indices))
                             .scaled_by(lod_scale),
                         (&mut greedy, &mut sprite_mesh, false),
                         offset.map(|e: f32| e.floor()) * lod_scale,
                     );
-                    // Get the number of pages after the model was meshed
-                    let end_page_num = sprite_mesh
-                        .vertices()
-                        .len()
-                        .div_ceil(SPRITE_VERT_PAGE_SIZE as usize);
-                    // Fill the current last page up with degenerate verts
-                    sprite_mesh.vertices_mut_vec().resize_with(
-                        end_page_num * SPRITE_VERT_PAGE_SIZE as usize,
-                        SpriteVertex::default,
-                    );
+
+                    let vox_size = size.as_();
+                    assert!(flat_ref.len() == vox_size.product() as usize);
+
+                    pallete.extend(flat_ref);
+                    pallete.resize(pallete.len().next_multiple_of(4), 0);
+                    pallete.extend(flat_pallete.into_iter().flatten());
+                    pallete.resize(pallete.len().next_multiple_of(128), 0);
 
                     let sprite_scale = Vec3::one() / lod_scale;
 
                     SpriteModelData {
-                        vert_pages: start_page_num as u32..end_page_num as u32,
+                        vox_size,
+                        vox_index: start_page_num as u32,
                         scale: sprite_scale,
-                        offset: offset.map(|e| e.rem_euclid(1.0)),
+                        offset: offset * lod_scale,
                     }
                 });
                 drop(guard);
@@ -584,7 +597,15 @@ impl SpriteRenderContext {
 
             let (sprite_atlas_texture_data, sprite_atlas_size) = {
                 prof_span!("finalize");
-                greedy.finalize()
+
+                let wrap_width = 1024;
+
+                let mut col_lights = bytemuck::cast_vec(pallete);
+                let height = col_lights.len().div_ceil(wrap_width);
+                let size = Vec2::new(wrap_width, height);
+
+                col_lights.resize(size.product(), Default::default());
+                (FigureSpriteAtlasData { col_lights }, size.as_())
             };
 
             SpriteWorkerResponse {
