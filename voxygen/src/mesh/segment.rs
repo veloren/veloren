@@ -307,7 +307,8 @@ where
         };
 
         let make_face_texel = |cell: Cell| {
-            let darkness = 0.0;
+            // Actually the dummy value should be 1 for the visual
+            let darkness = 1.0;
             let light = (darkness * 31.5) as u8;
             let surf = cell.get_surf().unwrap_or(CellSurface::Matte);
             TerrainVertex::make_col_light_figure(

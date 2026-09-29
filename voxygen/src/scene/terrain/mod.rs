@@ -229,7 +229,6 @@ pub(super) fn get_sprite_instances<'a, I: 'a>(
                 data.wind_sway,
                 model_data.scale.z,
                 (model_data.vox_size, model_data.vox_index),
-                model_data.offset,
                 rel_pos.as_(),
                 light,
                 glow,

@@ -28,7 +28,6 @@ layout(location = 6) in float inst_light;
 layout(location = 7) in float model_wind_sway; // NOTE: this only varies per model
 layout(location = 8) in float model_z_scale; // NOTE: this only varies per model
 layout(location = 9) in uvec4 model_vox; // NOTE: this could fit in less bits
-layout(location = 10) in vec3 model_offset; // NOTE: this could fit in less bits
 
 layout(set = 0, binding = 15) restrict readonly buffer sprite_verts {
     uvec2 verts[];
@@ -43,7 +42,7 @@ uniform u_terrain_locals {
 
 // TODO: consider grouping into vec4's
 layout(location = 0) out vec3 f_pos;
-layout(location = 1) flat out vec3 f_norm;
+layout(location = 1) flat out uint f_norm_idx;
 layout(location = 2) flat out float f_select;
 layout(location = 3) out ivec4 f_vox;
 layout(location = 4) out vec4 f_inst_glow;
@@ -52,14 +51,12 @@ layout(location = 6) out vec3 m_pos;
 #ifdef EXPERIMENTAL_DISCARDTRANSPARENCY
 layout(location = 7) flat out uint f_inst_idx;
 #endif
-layout(location = 8) flat out uint f_norm_idx;
 layout(location = 9) out vec3 f_ray_dir;
 layout(location = 10) flat out vec4 f_inst_mat0;
 layout(location = 11) flat out vec4 f_inst_mat1;
 layout(location = 12) flat out vec4 f_inst_mat2;
 layout(location = 13) flat out vec4 f_inst_mat3;
 
-// const float SCALE = 0;
 const float SCALE = 1.0 / 11.0;
 const float SCALE_FACTOR = pow(SCALE, 1.3) * 0.2;
 
@@ -131,7 +128,7 @@ void main() {
 
     // Position of the sprite block in the chunk
     // Used for highlighting the selected sprite, and for opening doors
-    vec3 sprite_pos = inst_mat[3].xyz + chunk_offs;
+    vec3 sprite_pos = (inst_mat * vec4(model_vox.xy / 2.0, 0, 1)).xyz + chunk_offs;
 
     #ifdef EXPERIMENTAL_DISCARDTRANSPARENCY
     #else
@@ -151,17 +148,8 @@ void main() {
     // TODO: use mix?
     // Shader@0x000001AABD89BEE0(112,43-53): error X4576: Input array signature parameter  cannot be indexed dynamically.
     uint index = v_pos_norm >> 30u & 3u;
-    vec3 norm;
-    if (index == 0) {
-        norm = (inst_mat[0].xyz);
-    } else if (index == 1) {
-        norm = (inst_mat[1].xyz);
-    } else {
-        norm = (inst_mat[2].xyz);
-    }
     uint is_pos_side = v_pos_norm >> 29u & 1u;
     f_norm_idx = index % 3 + 3 * is_pos_side;
-    f_norm = normalize(mix(-norm, norm, is_pos_side));
 
     #ifndef EXPERIMENTAL_BAREMINIMUM
         if ((inst_pos_meta & (1 << 28)) != 0) {
@@ -183,7 +171,6 @@ void main() {
 
                 vec3 delta = vec3(5.5, 0, 0);
                 v_pos = (rot_z * (v_pos + delta)) - delta;
-                f_norm = rot_z * f_norm;
 
                 mat4 rot_z_off = mat4(
                     vec4(rot_z[0], 0),
@@ -199,7 +186,6 @@ void main() {
 
     // Transform into chunk space and scale
     f_pos = (inst_mat * vec4(v_pos, 1.0)).xyz;
-    f_ray_dir = m_pos - (inverse(inst_mat) * vec4(cam_pos.xyz + focus_off.xyz, 1)).xyz;
     // Transform info world space
     f_pos += chunk_offs;
 
@@ -216,32 +202,36 @@ void main() {
         offset.z -= pow(distance(f_pos.xy + focus_off.xy, focus_pos.xy + focus_off.xy) * 0.05, 2);
     #endif
 
+    f_pos += offset;
+
     #ifndef EXPERIMENTAL_BAREMINIMUM
         // Wind sway effect
-        offset.xy += (wind_vel * 0.35 + vec2(
-            wind_wave(f_pos.y * 0.1, 0.9, wind_vel.x, wind_vel.y),
-            wind_wave(f_pos.x * 0.1, 1.1, wind_vel.y, wind_vel.x)
-        ))
-            * model_wind_sway
-            * abs(v_pos.z)
-            * model_z_scale
-            * SCALE_FACTOR;
+        vec2 center = sprite_pos.xy;
+        vec2 sway = (wind_vel * 0.35 + vec2(
+            wind_wave(center.y * 0.1, 0.9, wind_vel.x, wind_vel.y),
+            wind_wave(center.x * 0.1, 1.1, wind_vel.y, wind_vel.x)
+        )) * model_wind_sway;
 
         if (model_wind_sway > 0.0) {
-            vec2 center = sprite_pos.xy;
             vec4 min_entity = nearest_entity(vec3(center, sprite_pos.z), 0.0);
 
             const float PUSH_FACTOR = 5;
 
             float push_dist = max(1.0 - min_entity.w, 0.0);
 
-            offset.xy += normalize(center - min_entity.xy) * v_pos.z * model_z_scale * SCALE_FACTOR * PUSH_FACTOR * push_dist;
+            sway += normalize(center - min_entity.xy) * PUSH_FACTOR * push_dist;
         }
+
+        sway *= model_z_scale * SCALE_FACTOR;
+        f_inst_mat[2] += vec4(sway, 0, 0);
+
+        f_pos.xy += sway * v_pos.z;
     #endif
 
-    f_pos += offset;
-
+    f_ray_dir = (inverse(f_inst_mat) * vec4(f_pos - cam_pos.xyz, 0)).xyz;
+    // Note that translation doesn't matter when calculating direction as above
     f_inst_mat[3] += vec4(offset, 0);
+
     f_inst_mat0 = f_inst_mat[0];
     f_inst_mat1 = f_inst_mat[1];
     f_inst_mat2 = f_inst_mat[2];

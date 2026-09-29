@@ -25,7 +25,7 @@
 #include <globals.glsl>
 
 layout(location = 0) in vec3 f_pos;
-layout(location = 1) flat in vec3 f_norm;
+layout(location = 1) flat in uint f_norm_idx;
 layout(location = 2) flat in float f_select;
 layout(location = 3) in ivec4 f_vox;
 layout(location = 4) in vec4 f_inst_glow;
@@ -35,7 +35,6 @@ layout(location = 6) in vec3 m_pos;
 #ifdef EXPERIMENTAL_DISCARDTRANSPARENCY
 layout(location = 7) flat in uint f_inst_idx;
 #endif
-layout(location = 8) flat in uint f_norm_idx;
 layout(location = 9) in vec3 f_ray_dir;
 layout(location = 10) flat in vec4 f_inst_mat0;
 layout(location = 11) flat in vec4 f_inst_mat1;
@@ -91,7 +90,7 @@ uint get_voxel(ivec3 coord) {
     // return sin(coord.x * 0.7) * 3 > coord.z ? 0u : VOXEL_NONE;
 }
 
-uint dda(Ray ray, ivec3 size, uint axismin, out float t_hit, out uint i) {
+uint dda(Ray ray, ivec3 size, uint axismin, out float t_hit, out uint axis_hit) {
     bvec3 is_dir_neg = ray.dir < vec3(0);
     ivec3 coord_step = imix(ivec3(1), ivec3(-1), is_dir_neg);
     ivec3 hit_axes_offset = imix(ivec3(1), ivec3(0), is_dir_neg);
@@ -113,15 +112,14 @@ uint dda(Ray ray, ivec3 size, uint axismin, out float t_hit, out uint i) {
     uint axis = axismin;
     ivec3 end = imix(size, ivec3(-1), is_dir_neg);
 
-    i = 0;
     while (true) {
         uint voxel = get_voxel(coord);
         if (voxel != VOXEL_NONE) {
             t_hit = t[axis] - t_step[axis];
+            axis_hit = axis;
             return voxel;
             // return DdaHitResult(true, t_hit, axis, coord);
         }
-        i += 1;
 
         if (t.x < t.y) {
             if (t.x < t.z) {
@@ -150,7 +148,6 @@ uint dda(Ray ray, ivec3 size, uint axismin, out float t_hit, out uint i) {
         }
     }
 
-    t_hit = TMAX;
     return VOXEL_NONE;
 }
 
@@ -173,8 +170,8 @@ void main() {
     // dir = vec3(0);
     // dir[f_norm_idx % 3] = f_norm_idx / 3 == 0 ? 1 : -1;
     uint hit_axis = f_norm_idx % 3;
-    uint i = 0;
-    uint mat_id = dda(Ray(m_pos, dir, 1 / dir), f_vox.xyz, hit_axis, t, i);
+    uint axis;
+    uint mat_id = dda(Ray(m_pos, dir, 1 / dir), f_vox.xyz, hit_axis, t, axis);
 
     if (mat_id == VOXEL_NONE) {
         discard;
@@ -188,8 +185,8 @@ void main() {
     // }
 
     vec3 advance = dir * t;
-    vec3 hit_world = (f_inst_mat * vec4(m_pos + advance, 1)).xyz - focus_off.xyz;
-    vec4 clip_pos = all_mat * vec4(hit_world, 1);
+    vec3 f_pos = (f_inst_mat * vec4(m_pos + advance, 1)).xyz - focus_off.xyz;
+    vec4 clip_pos = all_mat * vec4(f_pos, 1);
     float depth = clip_pos.z / clip_pos.w;
     gl_FragDepth = depth;
     // float t_hit = length((f_inst_mat * vec4(advance, 0)).xyz);
@@ -202,8 +199,17 @@ void main() {
     float f_ao;
     uint material = 0xFFu;
     vec3 f_col = raw_extract_col_light_figure(raw, f_ao, material);
+    vec3 norm;
+    if (axis == 0) {
+        norm = f_inst_mat[0].xyz * -sign(dir[0]);
+    } else if (axis == 1) {
+        norm = f_inst_mat[1].xyz * -sign(dir[1]);
+    } else {
+        norm = f_inst_mat[2].xyz * -sign(dir[2]);
+    }
+    vec3 f_norm = normalize(norm);
 
-#define EXPERIMENTAL_BAREMINIMUM
+// #define EXPERIMENTAL_BAREMINIMUM
 
 #ifdef EXPERIMENTAL_BAREMINIMUM
     tgt_color = vec4(simple_lighting(f_pos.xyz, f_col, f_ao), 1);
@@ -211,16 +217,13 @@ void main() {
     // tgt_color = vec4(m_pos, 1);
     // tgt_color = vec4(vec3(mat_id / 8), 1);
     // tgt_color = vec4(vec3(i) / 16, 1);
+    // tgt_color = vec4(max(vec3(0), f_norm), 1);
     // tgt_color = vec4(vec3(depth), 1);
     // tgt_color = vec4(max(dir, vec3(0)), 1);
     // tgt_color = vec4(step(1, max(dir, vec3(0))), 1);
     // tgt_color = vec4(vec3(hit_axis) / 3.0, 1);
     // tgt_color = vec4(vec3(f_norm_idx / 3) / 2.0, 1);
     // tgt_color = vec4(floor(m_pos) / vec3(f_vox.xyz), 1);
-
-    // if (m_pos[hit_axis] == 0 || m_pos[hit_axis] == f_vox.xyz[hit_axis]) {
-    //     tgt_color.rgb = vec3(1, 0, 0);
-    // }
 #else
 
     vec3 cam_to_frag = normalize(f_pos - cam_pos.xyz);
