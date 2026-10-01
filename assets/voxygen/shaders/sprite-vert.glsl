@@ -148,8 +148,7 @@ void main() {
     // TODO: use mix?
     // Shader@0x000001AABD89BEE0(112,43-53): error X4576: Input array signature parameter  cannot be indexed dynamically.
     uint index = v_pos_norm >> 30u & 3u;
-    uint is_pos_side = v_pos_norm >> 29u & 1u;
-    f_norm_idx = index % 3 + 3 * is_pos_side;
+    f_norm_idx = index;
 
     #ifndef EXPERIMENTAL_BAREMINIMUM
         if ((inst_pos_meta & (1 << 28)) != 0) {

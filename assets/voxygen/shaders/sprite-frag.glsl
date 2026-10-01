@@ -65,12 +65,12 @@ struct Ray {
 };
 
 ivec3 imix(ivec3 a, ivec3 b, bvec3 c) {
-    return ivec3(
-        c.x ? b.x : a.x,
-        c.y ? b.y : a.y,
-        c.z ? b.z : a.z
-    );
-    // return ivec3(mix(a, b, ivec3(c)));
+    // return ivec3(
+    //     c.x ? b.x : a.x,
+    //     c.y ? b.y : a.y,
+    //     c.z ? b.z : a.z
+    // );
+    return ivec3(mix(a, b, ivec3(c)));
 }
 
 vec4 get_tex(int index) {
@@ -90,59 +90,50 @@ uint get_voxel(ivec3 coord) {
     // return sin(coord.x * 0.7) * 3 > coord.z ? 0u : VOXEL_NONE;
 }
 
-uint dda(Ray ray, ivec3 size, uint axismin, out float t_hit, out uint axis_hit) {
-    bvec3 is_dir_neg = ray.dir < vec3(0);
-    ivec3 coord_step = imix(ivec3(1), ivec3(-1), is_dir_neg);
-    ivec3 hit_axes_offset = imix(ivec3(1), ivec3(0), is_dir_neg);
+uint dda(Ray ray, ivec3 size, inout uint axis, out float t_hit) {
+    ivec3 coord_step = ivec3(sign(ray.dir));
+    ivec3 hit_axes_offset = ivec3(ray.dir > vec3(0));
 
     // vec3 ray_start = fma(ray.dir, vec3(max(0, aabb_hit.tmin)), ray.origin);
     vec3 ray_start = ray.origin;
     // voxel that where the ray is
     ivec3 coord = ivec3(floor(ray_start));
-
-    // if aabb_hit.tmin > 0 {
-    //     coord[aabb_hit.axismin] = select(bmin, bmax - 1, is_dir_neg)[aabb_hit.axismin];
-    // }
-    coord[axismin] = imix(ivec3(0), size - 1, is_dir_neg)[axismin];
-    // coord = clamp(coord, ivec3(0), size - 1);
+    coord = clamp(coord, ivec3(0), size - 1);
 
     vec3 t = mix((vec3(coord + hit_axes_offset) - ray.origin) * ray.inv_dir, vec3(TMAX), vec3(ray.dir == vec3(0)));
 
     vec3 t_step = abs(ray.inv_dir);
-    uint axis = axismin;
-    ivec3 end = imix(size, ivec3(-1), is_dir_neg);
+    ivec3 end = imix(size - 1, ivec3(0), ray.dir < vec3(0));
 
     while (true) {
         uint voxel = get_voxel(coord);
         if (voxel != VOXEL_NONE) {
             t_hit = t[axis] - t_step[axis];
-            axis_hit = axis;
             return voxel;
-            // return DdaHitResult(true, t_hit, axis, coord);
         }
 
         if (t.x < t.y) {
             if (t.x < t.z) {
+                if (coord.x == end.x) break;
                 axis = 0;
                 coord.x += coord_step.x;
-                if (coord.x == end.x) break;
                 t.x += t_step.x;
             } else {
+                if (coord.z == end.z) break;
                 axis = 2;
                 coord.z += coord_step.z;
-                if (coord.z == end.z) break;
                 t.z += t_step.z;
             }
         } else {
             if (t.y < t.z) {
+                if (coord.y == end.y) break;
                 axis = 1;
                 coord.y += coord_step.y;
-                if (coord.y == end.y) break;
                 t.y += t_step.y;
             } else {
+                if (coord.z == end.z) break;
                 axis = 2;
                 coord.z += coord_step.z;
-                if (coord.z == end.z) break;
                 t.z += t_step.z;
             }
         }
@@ -175,11 +166,8 @@ void main() {
 
     float t;
     vec3 dir = f_ray_dir;
-    // dir = vec3(0);
-    // dir[f_norm_idx % 3] = f_norm_idx / 3 == 0 ? 1 : -1;
-    uint hit_axis = f_norm_idx % 3;
-    uint axis;
-    uint mat_id = dda(Ray(m_pos, dir, 1 / dir), f_vox.xyz, hit_axis, t, axis);
+    uint axis = f_norm_idx;
+    uint mat_id = dda(Ray(m_pos, dir, 1 / dir), f_vox.xyz, axis, t);
 
     if (mat_id == VOXEL_NONE) {
         discard;
