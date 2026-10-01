@@ -141,6 +141,7 @@ void main() {
     #endif
 
     m_pos = v_pos;
+    v_pos += -1.0; // TODO: Why?
 
     // Determine normal
     // TODO: do changes here effect perf on vulkan
@@ -159,7 +160,7 @@ void main() {
 
             if (min_entity_dist < MAX_OPEN_DIST) {
                 // Make sure doors on the same axis rotate the same way.
-                float flip = sign(dot((inst_mat * vec4(0.0, 1.0, 0.0, 0.0)).xy, vec2(1.0)));
+                float flip = -sign(dot((inst_mat * vec4(0.0, 1.0, 0.0, 0.0)).xy, vec2(1.0)));
                 float theta = mix(PI/2.0, 0, pow(max(0.0, min_entity_dist - MIN_OPEN_DIST) / (MAX_OPEN_DIST - MIN_OPEN_DIST), 1.0));
                 float costheta = cos(flip * theta);
                 float sintheta = sin(flip * theta);
@@ -169,23 +170,29 @@ void main() {
                     vec3(0, 0, 1)
                 );
 
-                vec3 delta = vec3(5.5, 0, 0);
-                v_pos = (rot_z * (v_pos + delta)) - delta;
+                vec3 delta = vec3(1, 6.0, 0);
+                // v_pos = (rot_z * (v_pos + delta)) - delta;
+                // f_norm = rot_z * f_norm;
 
                 mat4 rot_z_off = mat4(
                     vec4(rot_z[0], 0),
                     vec4(rot_z[1], 0),
                     vec4(rot_z[2], 0),
-                    vec4(rot_z * delta - delta, 1)
+                    vec4(delta, 1)
+                ) * mat4(
+                    vec4(1, 0, 0, 0),
+                    vec4(0, 1, 0, 0),
+                    vec4(0, 0, 1, 0),
+                    vec4(-delta, 1)
                 );
-                f_inst_mat = rot_z_off * f_inst_mat;
-                // f_inst_mat *= rot_z_off;
+                // f_inst_mat = rot_z_off * f_inst_mat;
+                f_inst_mat *= rot_z_off;
             }
         }
     #endif
 
     // Transform into chunk space and scale
-    f_pos = (inst_mat * vec4(v_pos, 1.0)).xyz;
+    f_pos = (f_inst_mat * vec4(v_pos, 1.0)).xyz;
     // Transform info world space
     f_pos += chunk_offs;
 

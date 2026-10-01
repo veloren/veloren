@@ -83,7 +83,7 @@ uint get_voxel(ivec3 coord) {
     // z-first
     int index = coord.z + (coord.y + coord.x * f_vox.y) * f_vox.z;
     int tex_index = f_vox.w + index >> 2;
-    return uint(get_tex(tex_index)[index & 3] * 255.0);
+    return uint(get_tex(tex_index)[index & 3] * 255.0) & 0xFF;
     // return coord == ivec3(0) ? 0u : VOXEL_NONE;
     // return coord.xy == ivec2(1) ? 0u : VOXEL_NONE;
     // return coord.xyz == coord.zxy ? 0u : VOXEL_NONE;
@@ -92,7 +92,7 @@ uint get_voxel(ivec3 coord) {
 
 uint dda(Ray ray, ivec3 size, uint axismin, out float t_hit, out uint axis_hit) {
     bvec3 is_dir_neg = ray.dir < vec3(0);
-    ivec3 coord_step = imix(ivec3(1), ivec3(-1), is_dir_neg);
+    ivec4 coord_step = ivec4(imix(ivec3(1), ivec3(-1), is_dir_neg), 0);
     ivec3 hit_axes_offset = imix(ivec3(1), ivec3(0), is_dir_neg);
 
     // vec3 ray_start = fma(ray.dir, vec3(max(0, aabb_hit.tmin)), ray.origin);
@@ -108,44 +108,52 @@ uint dda(Ray ray, ivec3 size, uint axismin, out float t_hit, out uint axis_hit) 
 
     vec3 t = mix((vec3(coord + hit_axes_offset) - ray.origin) * ray.inv_dir, vec3(TMAX), vec3(ray.dir == vec3(0)));
 
-    vec3 t_step = abs(ray.inv_dir);
-    uint axis = axismin;
+    vec4 t_step = vec4(abs(ray.inv_dir), 0.0);
     ivec3 end = imix(size, ivec3(-1), is_dir_neg);
 
     while (true) {
         uint voxel = get_voxel(coord);
         if (voxel != VOXEL_NONE) {
-            t_hit = t[axis] - t_step[axis];
-            axis_hit = axis;
+            t_hit = t[axis_hit] - t_step[axis_hit];
             return voxel;
-            // return DdaHitResult(true, t_hit, axis, coord);
         }
+        
+        float tmin = min(min(t.x, t.y), t.z);
+        axis_hit = (tmin == t.x) ? 0 : ((tmin == t.y) ? 1 : 2);
+        // coord[axis_hit] += coord_step[axis_hit];
+        coord += (tmin == t.x) ? coord_step.xww : ((tmin == t.y) ? coord_step.wyw : coord_step.wwz);
+        // coord += imix(ivec3(0), coord_step.xyz, equal(vec3(tmin), t));
+        if (any(equal(coord, end))) { break; }
+        // t[axis_hit] += t_step[axis_hit];
+        t += (tmin == t.x) ? t_step.xww : ((tmin == t.y) ? t_step.wyw : t_step.wwz);
+        // t += mix(ivec3(0), t_step.xyz, equal(vec3(tmin), t));
+        
 
-        if (t.x < t.y) {
-            if (t.x < t.z) {
-                axis = 0;
-                coord.x += coord_step.x;
-                if (coord.x == end.x) break;
-                t.x += t_step.x;
-            } else {
-                axis = 2;
-                coord.z += coord_step.z;
-                if (coord.z == end.z) break;
-                t.z += t_step.z;
-            }
-        } else {
-            if (t.y < t.z) {
-                axis = 1;
-                coord.y += coord_step.y;
-                if (coord.y == end.y) break;
-                t.y += t_step.y;
-            } else {
-                axis = 2;
-                coord.z += coord_step.z;
-                if (coord.z == end.z) break;
-                t.z += t_step.z;
-            }
-        }
+        // if (t.x < t.y) {
+        //     if (t.x < t.z) {
+        //         axis_hit = 0;
+        //         coord.x += coord_step.x;
+        //         if (coord.x == end.x) break;
+        //         t.x += t_step.x;
+        //     } else {
+        //         axis_hit = 2;
+        //         coord.z += coord_step.z;
+        //         if (coord.z == end.z) break;
+        //         t.z += t_step.z;
+        //     }
+        // } else {
+        //     if (t.y < t.z) {
+        //         axis_hit = 1;
+        //         coord.y += coord_step.y;
+        //         if (coord.y == end.y) break;
+        //         t.y += t_step.y;
+        //     } else {
+        //         axis_hit = 2;
+        //         coord.z += coord_step.z;
+        //         if (coord.z == end.z) break;
+        //         t.z += t_step.z;
+        //     }
+        // }
     }
 
     return VOXEL_NONE;
@@ -192,7 +200,7 @@ void main() {
     //     discard;
     // }
 
-    vec3 advance = dir * t;
+    vec3 advance = dir * t - 1;
     vec3 f_pos = (f_inst_mat * vec4(m_pos + advance, 1)).xyz - focus_off.xyz;
     vec4 clip_pos = all_mat * vec4(f_pos, 1);
     float depth = clip_pos.z / clip_pos.w;
