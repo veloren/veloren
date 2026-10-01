@@ -51,7 +51,7 @@ layout(location = 6) out vec3 m_pos;
 #ifdef EXPERIMENTAL_DISCARDTRANSPARENCY
 layout(location = 7) flat out uint f_inst_idx;
 #endif
-layout(location = 9) out vec3 f_ray_dir;
+layout(location = 9) out vec3 m_ray_dir;
 layout(location = 10) flat out vec4 f_inst_mat0;
 layout(location = 11) flat out vec4 f_inst_mat1;
 layout(location = 12) flat out vec4 f_inst_mat2;
@@ -63,8 +63,6 @@ const float SCALE_FACTOR = pow(SCALE, 1.3) * 0.2;
 const float EXTRA_NEG_Z = 32768.0;
 const float VERT_EXTRA_NEG_XY = 128.0;
 const float VERT_EXTRA_NEG_Z = 128.0;
-const uint VERT_PAGE_SIZE = 256;
-const uint VERT_PAGE_SIZE_BITS = VERT_PAGE_SIZE - 1;
 
 // vec4(vec3(position), distance)
 vec4 nearest_entity(in vec3 sprite_pos, const float entity_radius_factor) {
@@ -101,7 +99,7 @@ void main() {
     f_inst_glow = inst_glow;
     f_inst_light = inst_light;
 
-    uint vert_page_index = uint(gl_VertexIndex) & VERT_PAGE_SIZE_BITS;
+    uint vert_page_index = uint(gl_VertexIndex);
 
     if ((inst_pos_meta & (1 << 29)) != 0) {
         // Change winding order by mirroring the vertices on the quad.
@@ -227,7 +225,7 @@ void main() {
         f_pos.xy += sway * v_pos.z;
     #endif
 
-    f_ray_dir = (inverse(f_inst_mat) * vec4(f_pos - cam_pos.xyz, 0)).xyz;
+    m_ray_dir = (inverse(f_inst_mat) * vec4(f_pos - cam_pos.xyz, 0)).xyz;
     // Note that translation doesn't matter when calculating direction as above
     f_inst_mat[3] += vec4(offset, 0);
 

@@ -35,7 +35,7 @@ layout(location = 6) in vec3 m_pos;
 #ifdef EXPERIMENTAL_DISCARDTRANSPARENCY
 layout(location = 7) flat in uint f_inst_idx;
 #endif
-layout(location = 9) in vec3 f_ray_dir;
+layout(location = 9) in vec3 m_ray_dir;
 layout(location = 10) flat in vec4 f_inst_mat0;
 layout(location = 11) flat in vec4 f_inst_mat1;
 layout(location = 12) flat in vec4 f_inst_mat2;
@@ -165,7 +165,7 @@ void main() {
     f_inst_mat[3] = f_inst_mat3;
 
     float t;
-    vec3 dir = f_ray_dir;
+    vec3 dir = m_ray_dir;
     uint axis = f_norm_idx;
     uint mat_id = dda(Ray(m_pos, dir, 1 / dir), f_vox.xyz, axis, t);
 
