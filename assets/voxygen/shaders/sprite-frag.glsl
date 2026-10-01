@@ -151,6 +151,14 @@ uint dda(Ray ray, ivec3 size, uint axismin, out float t_hit, out uint axis_hit) 
     return VOXEL_NONE;
 }
 
+vec4 get_material_raw(uint mat_id) {
+    int size = f_vox.x * f_vox.y * f_vox.z;
+    // Materials are aligned as 4 bytes
+    int index = (f_vox.w + size >> 2) + int((size & 3) != 0);
+    vec4 raw = get_tex(index + int(mat_id));
+    return raw;
+}
+
 void main() {
     #ifdef EXPERIMENTAL_DISCARDTRANSPARENCY
         float dither_factor = 1.0 - clamp((distance(focus_pos.xy, f_pos.xy) - (sprite_render_distance - FADE_DIST)) / FADE_DIST, 0, 1);
@@ -192,9 +200,7 @@ void main() {
     // float t_hit = length((f_inst_mat * vec4(advance, 0)).xyz);
 
     // mat_id = 0;
-    int size = f_vox.x * f_vox.y * f_vox.z;
-    int index = f_vox.w + size >> 2 + int(size & 3);
-    vec4 raw = get_tex(index + int(mat_id));
+    vec4 raw = get_material_raw(mat_id);
 
     float f_ao;
     uint material = 0xFFu;
