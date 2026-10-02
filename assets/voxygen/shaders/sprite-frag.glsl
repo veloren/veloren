@@ -27,7 +27,7 @@
 layout(location = 0) in vec3 f_pos;
 layout(location = 1) flat in uint f_norm_idx;
 layout(location = 2) flat in float f_select;
-layout(location = 3) in ivec4 f_vox;
+layout(location = 3) in ivec4 m_vox;
 layout(location = 4) in vec4 f_inst_glow;
 layout(location = 5) in float f_inst_light;
 layout(location = 6) in vec3 m_pos;
@@ -81,8 +81,8 @@ vec4 get_tex(int index) {
 
 uint get_voxel(ivec3 coord) {
     // z-first
-    int index = coord.z + (coord.y + coord.x * f_vox.y) * f_vox.z;
-    int tex_index = f_vox.w + index >> 2;
+    int index = coord.z + (coord.y + coord.x * m_vox.y) * m_vox.z;
+    int tex_index = m_vox.w + index >> 2;
     return uint(get_tex(tex_index)[index & 3] * 255.0);
     // return coord == ivec3(0) ? 0u : VOXEL_NONE;
     // return coord.xy == ivec2(1) ? 0u : VOXEL_NONE;
@@ -143,9 +143,9 @@ uint dda(Ray ray, ivec3 size, inout uint axis, out float t_hit) {
 }
 
 vec4 get_material_raw(uint mat_id) {
-    int size = f_vox.x * f_vox.y * f_vox.z;
+    int size = m_vox.x * m_vox.y * m_vox.z;
     // Materials are aligned as 4 bytes
-    int index = (f_vox.w + size >> 2) + int((size & 3) != 0);
+    int index = (m_vox.w + size >> 2) + int((size & 3) != 0);
     vec4 raw = get_tex(index + int(mat_id));
     return raw;
 }
@@ -167,7 +167,7 @@ void main() {
     float t;
     vec3 dir = m_ray_dir;
     uint axis = f_norm_idx;
-    uint mat_id = dda(Ray(m_pos, dir, 1 / dir), f_vox.xyz, axis, t);
+    uint mat_id = dda(Ray(m_pos, dir, 1 / dir), m_vox.xyz, axis, t);
 
     if (mat_id == VOXEL_NONE) {
         discard;
@@ -217,7 +217,7 @@ void main() {
     // tgt_color = vec4(step(1, max(dir, vec3(0))), 1);
     // tgt_color = vec4(vec3(hit_axis) / 3.0, 1);
     // tgt_color = vec4(vec3(f_norm_idx / 3) / 2.0, 1);
-    // tgt_color = vec4(floor(m_pos) / vec3(f_vox.xyz), 1);
+    // tgt_color = vec4(floor(m_pos) / vec3(m_vox.xyz), 1);
 #else
 
     vec3 cam_to_frag = normalize(f_pos - cam_pos.xyz);

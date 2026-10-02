@@ -44,7 +44,7 @@ uniform u_terrain_locals {
 layout(location = 0) out vec3 f_pos;
 layout(location = 1) flat out uint f_norm_idx;
 layout(location = 2) flat out float f_select;
-layout(location = 3) out ivec4 f_vox;
+layout(location = 3) out ivec4 m_vox;
 layout(location = 4) out vec4 f_inst_glow;
 layout(location = 5) out float f_inst_light;
 layout(location = 6) out vec3 m_pos;
@@ -231,7 +231,7 @@ void main() {
     f_inst_mat2 = f_inst_mat[2];
     f_inst_mat3 = f_inst_mat[3];
 
-    f_vox = ivec4(model_vox);
+    m_vox = ivec4(model_vox);
 
     // Select glowing
     f_select = (select_pos.w > 0 && select_pos.xyz == floor(sprite_pos)) ? 1.0 : 0.0;
