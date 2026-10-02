@@ -139,7 +139,6 @@ void main() {
     #endif
 
     m_pos = v_pos;
-    v_pos += -1.0; // TODO: Why?
 
     // Determine normal
     // TODO: do changes here effect perf on vulkan

@@ -12,9 +12,9 @@ use crate::{
     },
     render::{
         AltIndices, CullingMode, FigureSpriteAtlasData, FirstPassDrawer, FluidVertex, GlobalModel,
-        Instances, LodData, Mesh, Model, Quad, RenderError, Renderer, SPRITE_VERT_PAGE_SIZE,
-        SpriteDrawer, SpriteGlobalsBindGroup, SpriteInstance, SpriteVertex, SpriteVerts,
-        TerrainAtlasData, TerrainLocals, TerrainShadowDrawer, TerrainVertex,
+        Instances, LodData, Mesh, Model, Quad, RenderError, Renderer, SpriteDrawer,
+        SpriteGlobalsBindGroup, SpriteInstance, SpriteVertex, SpriteVerts, TerrainAtlasData,
+        TerrainLocals, TerrainShadowDrawer, TerrainVertex,
         pipelines::{self, AtlasData, AtlasTextures},
     },
     scene::terrain::sprite::SpriteModelConfig,
@@ -30,7 +30,7 @@ use common::{
     figure::Segment,
     spiral::Spiral2d,
     terrain::{Block, SpriteKind, TerrainChunk},
-    vol::{BaseVol, ReadVol, RectRasterableVol, SampleVol, SizedVol},
+    vol::{BaseVol, ReadVol, RectRasterableVol, SampleVol},
     volumes::vol_grid_2d::{VolGrid2d, VolGrid2dError},
 };
 use common_base::{prof_span, span};
@@ -572,7 +572,7 @@ impl SpriteRenderContext {
                         vox_size,
                         vox_index: start_page_num as u32,
                         scale: sprite_scale,
-                        offset: offset * lod_scale,
+                        offset: offset - Vec3::one(),
                     }
                 });
                 drop(guard);
