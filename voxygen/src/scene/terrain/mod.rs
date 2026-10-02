@@ -502,10 +502,8 @@ impl SpriteRenderContext {
                 verts.map(|[y, x]| Vec3::new(x, y, 0)), // -Z flip xy
             ];
             for (i, quad) in quads.iter().enumerate() {
-                let mut normal = Vec3::zero();
-                normal[i % 3] = if i / 3 == 0 { 1.0 } else { -1.0 };
-                let [a, b, c, d] =
-                    quad.map(|v| SpriteVertex::new(Vec2::zero(), v.map(|x| x as f32), normal));
+                let norm_axis = (i % 3) as u32;
+                let [a, b, c, d] = quad.map(|v| SpriteVertex::new(v, norm_axis));
                 sprite_mesh.push_quad(Quad::new(a, b, c, d));
             }
 

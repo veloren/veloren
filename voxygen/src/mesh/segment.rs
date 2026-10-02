@@ -298,7 +298,7 @@ where
             }
         };
 
-        let flat_get = move |flat: &Vec<Cell>, Vec3 { x, y, z }| match flat
+        let flat_get = move |flat: &Vec<Cell>, Vec3::<i32> { x, y, z }| match flat
             .get((x * h * d + y * d + z) as usize)
             .copied()
         {
@@ -326,59 +326,7 @@ where
         (flat, flat_get, flat_ref, flat_pallete)
     };
 
-    return (flat_ref, flat_pallete, size);
-
-    // NOTE: Cast to usize is safe because of previous check, since all values fit
-    // into u16 which is safe to cast to usize.
-    let greedy_size = greedy_size.as_::<usize>();
-
-    let greedy_size_cross = greedy_size;
-    let draw_delta = Vec3::new(1, 1, 1);
-
-    let get_light =
-        move |flat: &mut _, pos: Vec3<i32>| !flat_get(flat, pos).is_filled() as i32 as f32;
-    let get_glow = |_flat: &mut _, _pos: Vec3<i32>| 0.0;
-    let get_color = move |flat: &mut _, pos: Vec3<i32>| {
-        flat_get(flat, pos).get_color().unwrap_or_else(Rgb::zero)
-    };
-    let get_opacity = move |flat: &mut _, pos: Vec3<i32>| !flat_get(flat, pos).is_filled();
-    let should_draw = move |flat: &mut _, pos: Vec3<i32>, delta: Vec3<i32>, uv| {
-        should_draw_greedy_ao(vertical_stripes, pos, delta, uv, |vox| flat_get(flat, vox))
-    };
-    // NOTE: Fits in i16 (much lower actually) so f32 is no problem (and the final
-    // position, pos + mesh_delta, is guaranteed to fit in an f32).
-    let mesh_delta = lower_bound.as_::<f32>();
-    let create_opaque = |atlas_pos, pos: Vec3<f32>, norm, _meta| {
-        SpriteVertex::new(atlas_pos, pos + offset + mesh_delta, norm)
-    };
-
-    greedy.push(GreedyConfig {
-        data: flat,
-        draw_delta,
-        greedy_size,
-        greedy_size_cross,
-        get_ao: |_: &mut _, _: Vec3<i32>| 1.0,
-        get_light,
-        get_glow,
-        get_opacity,
-        should_draw,
-        push_quad: |atlas_origin, dim, origin, draw_dim, norm, meta: &bool| {
-            opaque_mesh.push_quad(greedy::create_quad(
-                atlas_origin,
-                dim,
-                origin,
-                draw_dim,
-                norm,
-                meta,
-                |atlas_pos, pos, norm, &meta| create_opaque(atlas_pos, pos, norm, meta),
-            ));
-        },
-        make_face_texel: move |col_light: &mut [u8; 4], flat: &mut _, pos, light, _glow, _ao| {
-            let cell = flat_get(flat, pos);
-            let surf = cell.get_surf().unwrap_or(CellSurface::Matte);
-            *col_light = TerrainVertex::make_col_light_figure(light, get_color(flat, pos), surf);
-        },
-    });
+    (flat_ref, flat_pallete, size)
 }
 
 pub fn generate_mesh_base_vol_particle<'a: 'b, 'b, V>(

@@ -15,15 +15,6 @@ pub const VERT_PAGE_SIZE: u32 = 24;
 #[derive(Copy, Clone, Debug, Zeroable, Pod)]
 pub struct Vertex {
     pos_norm: u32,
-    // Because we try to restrict terrain sprite data to a 128×128 block
-    // we need an offset into the texture atlas.
-    atlas_pos: u32,
-    /* ____BBBBBBBBGGGGGGGGRRRRRRRR
-     * col: u32 = "v_col",
-     * .....NNN
-     * A = AO
-     * N = Normal
-     *norm: u32, */
 }
 
 // TODO: fix?
@@ -40,37 +31,19 @@ pub struct Vertex {
 }*/
 
 impl Vertex {
-    // NOTE: Limit to 16 (x) × 16 (y) × 32 (z).
-    pub fn new(atlas_pos: Vec2<u16>, pos: Vec3<f32>, norm: Vec3<f32>) -> Self {
-        const VERT_EXTRA_NEG_XY: i32 = 128;
-        const VERT_EXTRA_NEG_Z: i32 = 128; // NOTE: change if number of bits changes below, also we might not need this if meshing always produces positives values for sprites (I have no idea)
-
-        #[expect(clippy::bool_to_int_with_if)]
-        let norm_bits = if norm.x != 0.0 {
-            if norm.x < 0.0 { 0 } else { 1 }
-        } else if norm.y != 0.0 {
-            if norm.y < 0.0 { 2 } else { 3 }
-        } else {
-            if norm.z < 0.0 { 4 } else { 5 }
-        };
-
+    // NOTE: Limit to 4 (x) × 4 (y) × 4 (z).
+    pub fn new(pos: Vec3<u32>, norm_axis: u32) -> Self {
         Self {
-            // pos_norm: ((pos.x as u32) & 0x003F)
-            //     | ((pos.y as u32) & 0x003F) << 6
-            //     | (((pos + EXTRA_NEG_Z).z.max(0.0).min((1 << 16) as f32) as u32) & 0xFFFF) << 12
-            //     | if meta { 1 } else { 0 } << 28
-            //     | (norm_bits & 0x7) << 29,
-            pos_norm: (((pos.x as i32 + VERT_EXTRA_NEG_XY) & 0x00FF) as u32) // NOTE: temp hack, this doesn't need 8 bits
-                | ((((pos.y as i32 + VERT_EXTRA_NEG_XY) & 0x00FF) as u32) << 8)
-                | ((((pos.z as i32 + VERT_EXTRA_NEG_Z).clamp(0, 1 << 12) as u32) & 0x0FFF) << 16)
-                | ((norm_bits & 0x7) << 29),
-            atlas_pos: ((atlas_pos.x as u32) & 0xFFFF) | (((atlas_pos.y as u32) & 0xFFFF) << 16),
+            pos_norm: (pos.x & 0b1)
+                | ((pos.y & 0b1) << 1)
+                | ((pos.z & 0b1) << 2)
+                | ((norm_axis & 0x3) << 3),
         }
     }
 }
 
 impl Default for Vertex {
-    fn default() -> Self { Self::new(Vec2::zero(), Vec3::zero(), Vec3::zero()) }
+    fn default() -> Self { Self::new(Vec3::zero(), 0) }
 }
 
 impl VertexTrait for Vertex {

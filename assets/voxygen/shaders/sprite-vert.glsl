@@ -30,7 +30,7 @@ layout(location = 8) in float model_z_scale; // NOTE: this only varies per model
 layout(location = 9) in uvec4 model_vox; // NOTE: this could fit in less bits
 
 layout(set = 0, binding = 15) restrict readonly buffer sprite_verts {
-    uvec2 verts[];
+    uint verts[];
 };
 
 layout (std140, set = 3, binding = 0)
@@ -110,16 +110,14 @@ void main() {
     // Index of the vertex data in the 1D vertex texture
     uint vertex_index = vert_page_index;
 
-    uvec2 pos_atlas_pos_norm_ao = verts[vertex_index];
-    uint v_pos_norm = pos_atlas_pos_norm_ao.x;
-    uint v_atlas_pos = pos_atlas_pos_norm_ao.y;
+    uint v_pos_norm = verts[vertex_index];
 
     // Expand the model vertex position bits into float values
     // TODO: Use this instead, see [https://gitlab.com/veloren/veloren/-/merge_requests/3091]
     vec3 v_pos = vec3(
-        float(v_pos_norm & 0xFFu) - VERT_EXTRA_NEG_XY,
-        float((v_pos_norm >> 8) & 0xFFu) - VERT_EXTRA_NEG_XY,
-        float((v_pos_norm >> 16) & 0x0FFFu) - VERT_EXTRA_NEG_Z
+        float(v_pos_norm & 0x1u),
+        float((v_pos_norm >> 1) & 0x1u),
+        float((v_pos_norm >> 2) & 0x1u)
     );
 
     v_pos *= vec3(model_vox.xyz);
@@ -145,7 +143,7 @@ void main() {
     // TODO: dx12 doesn't like dynamic index
     // TODO: use mix?
     // Shader@0x000001AABD89BEE0(112,43-53): error X4576: Input array signature parameter  cannot be indexed dynamically.
-    uint index = v_pos_norm >> 30u & 3u;
+    uint index = v_pos_norm >> 3 & 3u;
     f_norm_idx = index;
 
     #ifndef EXPERIMENTAL_BAREMINIMUM
