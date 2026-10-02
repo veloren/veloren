@@ -167,21 +167,12 @@ void main() {
                 );
 
                 vec3 delta = vec3(1, 6.0, 0);
-                // v_pos = (rot_z * (v_pos + delta)) - delta;
-                // f_norm = rot_z * f_norm;
-
                 mat4 rot_z_off = mat4(
                     vec4(rot_z[0], 0),
                     vec4(rot_z[1], 0),
                     vec4(rot_z[2], 0),
-                    vec4(delta, 1)
-                ) * mat4(
-                    vec4(1, 0, 0, 0),
-                    vec4(0, 1, 0, 0),
-                    vec4(0, 0, 1, 0),
-                    vec4(-delta, 1)
+                    vec4(delta - rot_z * delta, 1)
                 );
-                // f_inst_mat = rot_z_off * f_inst_mat;
                 f_inst_mat *= rot_z_off;
             }
         }
