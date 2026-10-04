@@ -27,7 +27,7 @@
 layout(location = 0) in vec3 f_pos;
 layout(location = 1) flat in uint f_norm_idx;
 layout(location = 2) flat in float f_select;
-layout(location = 3) in ivec4 m_vox;
+layout(location = 3) flat in ivec4 m_vox;
 layout(location = 4) in vec4 f_inst_glow;
 layout(location = 5) in float f_inst_light;
 layout(location = 6) in vec3 m_pos;
@@ -73,6 +73,15 @@ ivec3 imix(ivec3 a, ivec3 b, bvec3 c) {
     return ivec3(mix(a, b, ivec3(c)));
 }
 
+// z-first
+int grid_index(ivec3 coord, ivec3 size) {
+    return coord.z + (coord.y + coord.x * size.y) * size.z;
+}
+
+int align_tex(int index) {
+    return (index >> 2) + int((index & 3) != 0);
+}
+
 vec4 get_tex(int index) {
     ivec2 tex_coord = ivec2(index & (WRAP_W - 1), index >> WRAP_W_EXP);
     vec4 tex = texelFetch(sampler2D(t_col_light, s_col_light), tex_coord, 0);
@@ -80,14 +89,10 @@ vec4 get_tex(int index) {
 }
 
 uint get_voxel(ivec3 coord) {
-    // z-first
-    int index = coord.z + (coord.y + coord.x * m_vox.y) * m_vox.z;
-    int tex_index = m_vox.w + index >> 2;
-    return uint(get_tex(tex_index)[index & 3] * 255.0);
-    // return coord == ivec3(0) ? 0u : VOXEL_NONE;
-    // return coord.xy == ivec2(1) ? 0u : VOXEL_NONE;
-    // return coord.xyz == coord.zxy ? 0u : VOXEL_NONE;
-    // return sin(coord.x * 0.7) * 3 > coord.z ? 0u : VOXEL_NONE;
+    int vox_ptr = m_vox.w;
+    int index = grid_index(coord, m_vox.xyz);
+    int tex_index = index >> 2;
+    return uint(get_tex(vox_ptr + tex_index)[index & 3] * 255.0);
 }
 
 uint dda(Ray ray, ivec3 size, inout uint axis, out float t_hit) {
@@ -142,11 +147,8 @@ uint dda(Ray ray, ivec3 size, inout uint axis, out float t_hit) {
     return VOXEL_NONE;
 }
 
-vec4 get_material_raw(uint mat_id) {
-    int size = m_vox.x * m_vox.y * m_vox.z;
-    // Materials are aligned as 4 bytes
-    int index = (m_vox.w + size >> 2) + int((size & 3) != 0);
-    vec4 raw = get_tex(index + int(mat_id));
+vec4 get_material_raw(uint mat_id, int mat_ptr) {
+    vec4 raw = get_tex(mat_ptr + int(mat_id));
     return raw;
 }
 
@@ -187,8 +189,12 @@ void main() {
     gl_FragDepth = depth;
     // float t_hit = length((f_inst_mat * vec4(advance, 0)).xyz);
 
-    // mat_id = 0;
-    vec4 raw = get_material_raw(mat_id);
+    int vox_size = m_vox.x * m_vox.y * m_vox.z;
+
+    int vox_ptr = m_vox.w;
+    int mat_ptr = vox_ptr + align_tex(vox_size);
+
+    vec4 raw = get_material_raw(mat_id, mat_ptr);
 
     float f_ao;
     uint material = 0xFFu;

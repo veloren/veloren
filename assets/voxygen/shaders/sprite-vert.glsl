@@ -44,7 +44,7 @@ uniform u_terrain_locals {
 layout(location = 0) out vec3 f_pos;
 layout(location = 1) flat out uint f_norm_idx;
 layout(location = 2) flat out float f_select;
-layout(location = 3) out ivec4 m_vox;
+layout(location = 3) flat out ivec4 m_vox;
 layout(location = 4) out vec4 f_inst_glow;
 layout(location = 5) out float f_inst_light;
 layout(location = 6) out vec3 m_pos;
@@ -59,10 +59,6 @@ layout(location = 13) flat out vec4 f_inst_mat3;
 
 const float SCALE = 1.0 / 11.0;
 const float SCALE_FACTOR = pow(SCALE, 1.3) * 0.2;
-
-const float EXTRA_NEG_Z = 32768.0;
-const float VERT_EXTRA_NEG_XY = 128.0;
-const float VERT_EXTRA_NEG_Z = 128.0;
 
 // vec4(vec3(position), distance)
 vec4 nearest_entity(in vec3 sprite_pos, const float entity_radius_factor) {

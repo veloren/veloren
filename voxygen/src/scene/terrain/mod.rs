@@ -545,8 +545,8 @@ impl SpriteRenderContext {
                                 + lod_axes.map(|e| if e == 0.0 { 1.0 } else { 0.0 })
                         };
 
-                    // Get starting page count of opaque mesh
-                    let start_page_num = pallete.len();
+                    // Get starting texel index of this model
+                    let start_tex_index = pallete.len() / 4;
                     // Mesh generation exclusively acts using side effects; it
                     // has no interesting return value, but updates the mesh.
                     let (flat_ref, flat_pallete, size) = generate_mesh_base_vol_sprite(
@@ -568,7 +568,7 @@ impl SpriteRenderContext {
 
                     SpriteModelData {
                         vox_size,
-                        vox_index: start_page_num as u32,
+                        vox_index: start_tex_index as u32,
                         scale: sprite_scale,
                         offset: offset - Vec3::one(),
                     }
