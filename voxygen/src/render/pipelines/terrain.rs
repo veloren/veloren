@@ -116,6 +116,10 @@ impl Vertex {
         ]
     }
 
+    pub fn make_col(col: Rgb<u8>, surf: CellSurface) -> [u8; 4] {
+        [col.r, col.g, col.b, surf as u8]
+    }
+
     /// Set the bone_idx for an existing figure vertex.
     pub fn set_bone_idx(&mut self, bone_idx: u8) {
         self.pos_norm = (self.pos_norm & !(0xF << 27)) | ((bone_idx as u32 & 0xF) << 27);

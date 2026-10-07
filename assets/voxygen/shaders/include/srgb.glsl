@@ -373,22 +373,10 @@ vec3 greedy_extract_col_light_attr(texture2D t_col_light, sampler s_col_light, v
     return srgb_to_linear(f_col);
 }
 
-vec3 raw_extract_col_light_attr(vec4 raw, out float f_light, out float f_glow, out float f_ao, out uint f_attr, out float f_sky_exposure) {
+vec3 raw_extract_col_attr(vec4 raw, out uint f_attr) {
     uvec4 tex_00 = uvec4(raw * 255.0);
-    vec3 light_00 = vec3(tex_00.rg >> 3u, tex_00.a & 1u);
-    vec3 light = light_00;
-
-    vec3 f_col = vec3(
-        float(((tex_00.r & 0x7u) << 1u) | (tex_00.b & 0xF0u)),
-        float(tex_00.a & 0xFEu),
-        float(((tex_00.g & 0x7u) << 1u) | ((tex_00.b & 0x0Fu) << 4u))
-    ) / 255.0;
-
-    f_ao = light.z;
-    f_light = light.x / 31.0;
-    f_sky_exposure = light.x / 31.0 + (1.0 - f_ao) * 0.5;
-    f_glow = light.y / 31.0;
-    f_attr = tex_00.g >> 3u;
+    vec3 f_col = raw.rgb;
+    f_attr = tex_00.a;
     return srgb_to_linear(f_col);
 }
 
@@ -406,11 +394,6 @@ vec3 greedy_extract_col_light_kind_terrain(
 vec3 greedy_extract_col_light_figure(texture2D t_col_light, sampler s_col_light, vec2 f_uv_pos, out float f_light, out uint f_attr) {
     float _f_sky_exposure, _f_light, _f_glow, _f_ao;
     return greedy_extract_col_light_attr(t_col_light, s_col_light, f_uv_pos, f_light, _f_glow, _f_ao, f_attr, _f_sky_exposure);
-}
-
-vec3 raw_extract_col_light_figure(vec4 raw, out float f_light, out uint f_attr) {
-    float _f_sky_exposure, _f_light, _f_glow, _f_ao;
-    return raw_extract_col_light_attr(raw, f_light, _f_glow, _f_ao, f_attr, _f_sky_exposure);
 }
 
 #endif

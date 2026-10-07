@@ -13,6 +13,7 @@ use common::{
     vol::{BaseVol, FilledVox, ReadVol, SizedVol},
 };
 use core::convert::TryFrom;
+use std::array;
 use vek::*;
 
 //    /// NOTE: bone_idx must be in [0, 15] (may be bumped to [0, 31] at some
@@ -229,17 +230,15 @@ pub fn generate_mesh_base_vol_sprite<'a: 'b, 'b, V>(
         bool,
     ),
     offset: Vec3<f32>,
-) -> (Vec<u8>, Vec<[u8; 4]>, Vec3<i32>)
+) -> (
+    Vec<u8>,
+    impl Iterator<Item = u8>,
+    impl Iterator<Item = [u8; 4]>,
+    Vec3<i32>,
+)
 where
     V: BaseVol<Vox = Cell> + ReadVol + SizedVol + 'a,
 {
-    let max_size = greedy.max_size();
-    // NOTE: Required because we steal two bits from the normal in the shadow uint
-    // in order to store the bone index.  The two bits are instead taken out
-    // of the atlas coordinates, which is why we "only" allow 1 << 15 per
-    // coordinate instead of 1 << 16.
-    assert!(u32::from(max_size.reduce_max()) < 1 << 16);
-
     let lower_bound = vol.lower_bound();
     let upper_bound = vol.upper_bound();
     assert!(
@@ -255,78 +254,126 @@ where
             && i16::try_from(lower_bound.z).is_ok(),
         "Sprite offsets should fit in i16",
     );
-    let greedy_size = upper_bound - lower_bound + 1;
+    let model_size = upper_bound - lower_bound + 1;
     // TODO: Should this be 16, 16, 64?
     assert!(
-        greedy_size.x <= 32 && greedy_size.y <= 32 && greedy_size.z <= 64,
+        model_size.x <= 32 && model_size.y <= 32 && model_size.z <= 64,
         "Sprite size out of bounds: {:?} ≤ (31, 31, 63)",
-        greedy_size - 1
+        model_size - 1
     );
 
-    let size = greedy_size + 2;
-    let (flat, flat_get, flat_ref, flat_pallete) = {
-        let (w, h, d) = size.into_tuple();
-        let mut flat = vec![Cell::empty(); (w * h * d) as usize];
-        let mut flat_ref = vec![u8::MAX; (w * h * d) as usize];
+    let size = model_size + 2;
+    let (flat, flat_ao, flat_pallete) = {
+        const VOXEL_NONE: u8 = u8::MAX;
+
+        let mut flat = vec![VOXEL_NONE; size.product() as usize];
         let mut flat_pallete = Vec::with_capacity(256);
-        {
-            let mut i = 0;
-            for x in -1..greedy_size.x + 1 {
-                for y in -1..greedy_size.y + 1 {
-                    for z in -1..greedy_size.z + 1 {
-                        let wpos = lower_bound + Vec3::new(x, y, z);
-                        let block = vol
-                            .get(wpos)
-                            .copied()
-                            .inspect(|&cell| {
-                                if cell.is_filled() {
-                                    flat_ref[i] = flat_pallete
-                                        .iter()
-                                        .position(|&c| c == cell)
-                                        .unwrap_or_else(|| {
-                                            let i = flat_pallete.len();
-                                            flat_pallete.push(cell);
-                                            i
-                                        }) as u8;
-                                }
-                            })
-                            .unwrap_or_else(|_| Cell::empty());
-                        flat[i] = block;
-                        i += 1;
-                    }
-                }
+
+        // TODO: [itertools::iproduct!] is much better than this.
+        // Rewrite all coord iterating code with it at some point,
+        // or make more utility functions like iter_zyx using it.
+        fn iter_xyz(min: Vec3<i32>, max: Vec3<i32>) -> impl Iterator<Item = (i32, i32, i32)> {
+            (min.x..max.x).flat_map(move |x| {
+                (min.y..max.y).flat_map(move |y| (min.z..max.z).map(move |z| (x, y, z)))
+            })
+        }
+
+        for (i, (x, y, z)) in iter_xyz(-Vec3::one(), model_size + 1).enumerate() {
+            let wpos = lower_bound + Vec3::new(x, y, z);
+            if let Ok(cell) = vol.get(wpos)
+                && cell.is_filled()
+            {
+                flat[i] = flat_pallete
+                    .iter()
+                    .position(|c| c == cell)
+                    .unwrap_or_else(|| {
+                        let i = flat_pallete.len();
+                        flat_pallete.push(*cell);
+                        i
+                    }) as u8;
             }
+        }
+
+        let get_index = |Vec3 { x, y, z }, size: Vec3<_>| {
+            let (_w, h, d) = size.into_tuple();
+            (x * h * d + y * d + z) as usize
         };
 
-        let flat_get = move |flat: &Vec<Cell>, Vec3::<i32> { x, y, z }| match flat
-            .get((x * h * d + y * d + z) as usize)
-            .copied()
-        {
-            Some(b) => b,
-            None => panic!("x {} y {} z {} d {} h {}", x, y, z, d, h),
+        static LUT: [bool; 1 << u8::BITS] = {
+            let sides = [0b00001111, 0b00110011, 0b01010101];
+            let sides = [
+                sides[0], sides[1], sides[2], !sides[0], !sides[1], !sides[2],
+            ];
+
+            let mut lut = [false; 1 << u8::BITS];
+            let mut i = 0;
+            while i < lut.len() {
+                let mut j = 0;
+                while j < sides.len() {
+                    if (i as u8 & sides[j]) == 0 {
+                        lut[i] = true;
+                        break;
+                    }
+                    j += 1;
+                }
+                i += 1;
+            }
+            lut
         };
 
-        let make_face_texel = |cell: Cell| {
-            // Actually the dummy value should be 1 for the visual
-            let darkness = 1.0;
-            let light = (darkness * 31.5) as u8;
+        let flat_ao = {
+            static OFFSETS: [Vec3<i32>; 8] = [
+                Vec3::new(0, 0, 0),
+                Vec3::new(1, 0, 0),
+                Vec3::new(0, 1, 0),
+                Vec3::new(1, 1, 0),
+                Vec3::new(0, 0, 1),
+                Vec3::new(1, 0, 1),
+                Vec3::new(0, 1, 1),
+                Vec3::new(1, 1, 1),
+            ];
+
+            let ao_size = size + 1;
+            let mut flat_ao_verts = vec![false; ao_size.product() as usize];
+
+            for (i, (x, y, z)) in iter_xyz(0.into(), ao_size).enumerate() {
+                // Bits of the 8 neighbors, represents opacity, shifted to form a bitmap
+                let bits: [u8; 8] = array::from_fn(|i| {
+                    (flat
+                        .get(get_index(Vec3::new(x, y, z) + OFFSETS[i] - 1, size))
+                        .map(|&v| v != VOXEL_NONE)
+                        .unwrap_or(false) as u8)
+                        << i as u32
+                });
+                let bitmap = bits.into_iter().fold(0, |a, b| a | b);
+                flat_ao_verts[i] = LUT[bitmap as usize];
+            }
+
+            // Yes, I love iterators. But still, it's wasteful to allocate so many
+            // vecs, maybe we'll rewrite this later
+            let flat_ao = iter_xyz(0.into(), size).map(move |(x, y, z)| {
+                // We pack the 8 opacity values of the 8 cell verts into one byte
+                let bits: [u8; 8] = array::from_fn(|i| {
+                    (flat_ao_verts[get_index(Vec3::new(x, y, z) + OFFSETS[i], ao_size)] as u8)
+                        << i as u32
+                });
+                let bitmap = bits.into_iter().fold(0, |a, b| a | b);
+                bitmap
+            });
+            flat_ao
+        };
+
+        let make_cell_col = |cell: Cell| {
             let surf = cell.get_surf().unwrap_or(CellSurface::Matte);
-            TerrainVertex::make_col_light_figure(
-                light,
-                cell.get_color().unwrap_or_else(Rgb::zero),
-                surf,
-            )
+            TerrainVertex::make_col(cell.get_color().unwrap_or_else(Rgb::zero), surf)
         };
 
-        let flat_pallete = flat_pallete
-            .into_iter()
-            .map(|cell| make_face_texel(cell))
-            .collect();
+        let flat_pallete = flat_pallete.into_iter().map(make_cell_col);
 
-        (flat, flat_get, flat_ref, flat_pallete)
+        (flat, flat_ao, flat_pallete)
     };
 
-    (flat_ref, flat_pallete, size)
+    (flat, flat_ao, flat_pallete, size)
 }
 
 pub fn generate_mesh_base_vol_particle<'a: 'b, 'b, V>(

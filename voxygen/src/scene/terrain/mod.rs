@@ -549,7 +549,7 @@ impl SpriteRenderContext {
                     let start_tex_index = pallete.len() / 4;
                     // Mesh generation exclusively acts using side effects; it
                     // has no interesting return value, but updates the mesh.
-                    let (flat_ref, flat_pallete, size) = generate_mesh_base_vol_sprite(
+                    let (flat, flat_ao, flat_pallete, size) = generate_mesh_base_vol_sprite(
                         Segment::from_vox_model_index(model, 0, Some(custom_indices))
                             .scaled_by(lod_scale),
                         (&mut greedy, &mut sprite_mesh, false),
@@ -557,12 +557,14 @@ impl SpriteRenderContext {
                     );
 
                     let vox_size = size.as_();
-                    assert!(flat_ref.len() == vox_size.product() as usize);
+                    assert!(flat.len() == vox_size.product() as usize);
 
-                    pallete.extend(flat_ref);
+                    pallete.extend(flat);
+                    pallete.resize(pallete.len().next_multiple_of(4), 0);
+                    pallete.extend(flat_ao);
                     pallete.resize(pallete.len().next_multiple_of(4), 0);
                     pallete.extend(flat_pallete.into_iter().flatten());
-                    pallete.resize(pallete.len().next_multiple_of(128), 0);
+                    pallete.resize(pallete.len().next_multiple_of(256), 0);
 
                     let sprite_scale = Vec3::one() / lod_scale;
 

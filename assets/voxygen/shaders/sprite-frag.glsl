@@ -88,8 +88,7 @@ vec4 get_tex(int index) {
     return tex;
 }
 
-uint get_voxel(ivec3 coord) {
-    int vox_ptr = m_vox.w;
+uint get_voxel(ivec3 coord, int vox_ptr) {
     int index = grid_index(coord, m_vox.xyz);
     int tex_index = index >> 2;
     return uint(get_tex(vox_ptr + tex_index)[index & 3] * 255.0);
@@ -111,7 +110,7 @@ uint dda(Ray ray, ivec3 size, inout uint axis, out float t_hit) {
     ivec3 end = imix(size - 1, ivec3(0), ray.dir < vec3(0));
 
     while (true) {
-        uint voxel = get_voxel(coord);
+        uint voxel = get_voxel(coord, m_vox.w);
         if (voxel != VOXEL_NONE) {
             t_hit = t[axis] - t_step[axis];
             return voxel;
@@ -152,6 +151,36 @@ vec4 get_material_raw(uint mat_id, int mat_ptr) {
     return raw;
 }
 
+float get_ao(vec3 pos, int ao_ptr) {
+    vec3 rel = fract(pos);
+    uint ao = get_voxel(ivec3(pos), ao_ptr);
+    float verts[8] = float[](
+        float((ao >> 0) & 0x1),
+        float((ao >> 1) & 0x1),
+        float((ao >> 2) & 0x1),
+        float((ao >> 3) & 0x1),
+        float((ao >> 4) & 0x1),
+        float((ao >> 5) & 0x1),
+        float((ao >> 6) & 0x1),
+        float((ao >> 7) & 0x1)
+    );
+
+    float value = mix(
+        mix(
+            mix(verts[0], verts[1], rel.x),
+            mix(verts[2], verts[3], rel.x),
+            rel.y
+        ),
+        mix(
+            mix(verts[4], verts[5], rel.x),
+            mix(verts[6], verts[7], rel.x),
+            rel.y
+        ),
+        rel.z
+    );
+    return value;
+}
+
 void main() {
     #ifdef EXPERIMENTAL_DISCARDTRANSPARENCY
         float dither_factor = 1.0 - clamp((distance(focus_pos.xy, f_pos.xy) - (sprite_render_distance - FADE_DIST)) / FADE_DIST, 0, 1);
@@ -183,22 +212,27 @@ void main() {
     // }
 
     vec3 advance = dir * t;
-    vec3 f_pos = (f_inst_mat * vec4(m_pos + advance, 1)).xyz - focus_off.xyz;
+    vec3 hit_pos = m_pos + advance;
+    vec3 f_pos = (f_inst_mat * vec4(hit_pos, 1)).xyz - focus_off.xyz;
     vec4 clip_pos = all_mat * vec4(f_pos, 1);
     float depth = clip_pos.z / clip_pos.w;
     gl_FragDepth = depth;
-    // float t_hit = length((f_inst_mat * vec4(advance, 0)).xyz);
 
+    ivec3 ao_size = m_vox.xyz;
     int vox_size = m_vox.x * m_vox.y * m_vox.z;
+    int vox_ao_size = ao_size.x * ao_size.y * ao_size.z;
 
     int vox_ptr = m_vox.w;
-    int mat_ptr = vox_ptr + align_tex(vox_size);
+    int ao_ptr = vox_ptr + align_tex(vox_size);
+    int mat_ptr = ao_ptr + align_tex(vox_size);
 
     vec4 raw = get_material_raw(mat_id, mat_ptr);
 
-    float f_ao;
+    float f_ao = get_ao(hit_pos, ao_ptr);
+    float min = 0.2;
+    f_ao = f_ao * (1 - min) + min;
     uint material = 0xFFu;
-    vec3 f_col = raw_extract_col_light_figure(raw, f_ao, material);
+    vec3 f_col = raw_extract_col_attr(raw, material);
     vec3 norm;
     if (axis == 0) {
         norm = f_inst_mat[0].xyz * -sign(dir[0]);
