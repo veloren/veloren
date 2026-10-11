@@ -58,7 +58,9 @@ const float FADE_DIST = 32.0;
 const int WRAP_W_EXP = 10;
 const int WRAP_W = 1 << 10;
 const float TMAX = 1000.0;
+
 const uint VOXEL_NONE = 255;
+const uint OUT_OF_BOUNDS = -1;
 
 struct Ray {
     vec3 origin, dir, inv_dir;
@@ -109,11 +111,16 @@ uint dda(Ray ray, ivec3 size, inout uint axis, out float t_hit) {
     vec3 t_step = abs(ray.inv_dir);
     ivec3 end = imix(size - 1, ivec3(0), ray.dir < vec3(0));
 
+    uint i = 0;
     while (true) {
         uint voxel = get_voxel(coord, m_vox.w);
         if (voxel != VOXEL_NONE) {
             t_hit = t[axis] - t_step[axis];
             return voxel;
+        }
+
+        if (++i > 128) {
+            return OUT_OF_BOUNDS;
         }
 
         if (t.x < t.y) {
@@ -199,6 +206,18 @@ void main() {
     vec3 dir = m_ray_dir;
     uint axis = f_norm_idx;
     uint mat_id = dda(Ray(m_pos, dir, 1 / dir), m_vox.xyz, axis, t);
+
+    if (mat_id == OUT_OF_BOUNDS) {
+        ivec3 c = ivec3(m_pos);
+        float interleave = (c.x + c.y + c.z) % 2;
+        tgt_color = vec4(vec3(1, 0, 1) * interleave, 1);
+
+        vec3 f_pos = (f_inst_mat * vec4(m_pos, 1)).xyz - focus_off.xyz;
+        vec4 clip_pos = all_mat * vec4(f_pos, 1);
+        float depth = clip_pos.z / clip_pos.w;
+        gl_FragDepth = depth;
+        return;
+    }
 
     if (mat_id == VOXEL_NONE) {
         discard;
