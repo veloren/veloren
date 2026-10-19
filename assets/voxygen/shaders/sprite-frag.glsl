@@ -24,6 +24,8 @@
 
 #include <globals.glsl>
 
+#include_defs
+
 layout(location = 0) in vec3 f_pos;
 layout(location = 1) flat in uint f_norm_idx;
 layout(location = 2) flat in float f_select;
@@ -212,10 +214,13 @@ void main() {
         float interleave = (c.x + c.y + c.z) % 2;
         tgt_color = vec4(vec3(1, 0, 1) * interleave, 1);
 
+        #ifdef WRITE_DEPTH
         vec3 f_pos = (f_inst_mat * vec4(m_pos, 1)).xyz - focus_off.xyz;
         vec4 clip_pos = all_mat * vec4(f_pos, 1);
         float depth = clip_pos.z / clip_pos.w;
         gl_FragDepth = depth;
+        #endif
+
         return;
     }
 
@@ -233,9 +238,12 @@ void main() {
     vec3 advance = dir * t;
     vec3 hit_pos = m_pos + advance;
     vec3 f_pos = (f_inst_mat * vec4(hit_pos, 1)).xyz - focus_off.xyz;
+
+    #ifdef WRITE_DEPTH
     vec4 clip_pos = all_mat * vec4(f_pos, 1);
     float depth = clip_pos.z / clip_pos.w;
     gl_FragDepth = depth;
+    #endif
 
     ivec3 ao_size = m_vox.xyz;
     int vox_size = m_vox.x * m_vox.y * m_vox.z;

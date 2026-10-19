@@ -229,6 +229,7 @@ impl SpriteLayout {
 
 pub struct SpritePipeline {
     pub pipeline: wgpu::RenderPipeline,
+    pub pipeline_far: wgpu::RenderPipeline,
 }
 
 impl SpritePipeline {
@@ -236,6 +237,7 @@ impl SpritePipeline {
         device: &wgpu::Device,
         vs_module: &wgpu::ShaderModule,
         fs_module: &wgpu::ShaderModule,
+        fs_far_module: &wgpu::ShaderModule,
         global_layout: &GlobalsLayouts,
         layout: &SpriteLayout,
         terrain_layout: &TerrainLayout,
@@ -258,7 +260,7 @@ impl SpritePipeline {
 
         let samples = pipeline_modes.aa.samples();
 
-        let render_pipeline = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+        let mut descriptor = wgpu::RenderPipelineDescriptor {
             label: Some("Sprite pipeline"),
             layout: Some(&render_pipeline_layout),
             vertex: wgpu::VertexState {
@@ -335,10 +337,15 @@ impl SpritePipeline {
             }),
             multiview: None,
             cache: None,
-        });
+        };
+
+        let pipeline = device.create_render_pipeline(&descriptor);
+        descriptor.fragment.as_mut().unwrap().module = fs_far_module;
+        let pipeline_far = device.create_render_pipeline(&descriptor);
 
         Self {
-            pipeline: render_pipeline,
+            pipeline,
+            pipeline_far,
         }
     }
 }

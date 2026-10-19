@@ -1,4 +1,4 @@
-use crate::render::Bound;
+use crate::render::{Bound, pipelines::sprite::SpritePipeline};
 
 use super::{
     super::{
@@ -1109,6 +1109,7 @@ impl<'pass> FirstPassDrawer<'pass> {
 
         SpriteDrawer {
             render_pass,
+            sprite_pipeline: &self.pipelines.sprite,
             globals: self.globals,
         }
     }
@@ -1267,6 +1268,7 @@ impl<'pass_ref, 'pass: 'pass_ref> RopeDrawer<'pass_ref, 'pass> {
 #[must_use]
 pub struct SpriteDrawer<'pass_ref, 'pass: 'pass_ref> {
     render_pass: Scope<'pass_ref, wgpu::RenderPass<'pass>>,
+    sprite_pipeline: &'pass SpritePipeline,
     globals: &'pass GlobalsBindGroup,
 }
 
@@ -1300,6 +1302,16 @@ impl<'pass_ref, 'pass: 'pass_ref> SpriteDrawer<'pass_ref, 'pass> {
             0,
             0..subinstances.count(),
         );
+    }
+
+    pub fn set_pipeline(&mut self) {
+        self.render_pass
+            .set_pipeline(&self.sprite_pipeline.pipeline);
+    }
+
+    pub fn set_pipeline_far(&mut self) {
+        self.render_pass
+            .set_pipeline(&self.sprite_pipeline.pipeline_far);
     }
 }
 

@@ -1691,8 +1691,10 @@ impl<V: RectRasterableVol> Terrain<V> {
         let sprite_hid_detail_distance = sprite_render_distance * 0.35;
         let sprite_high_detail_distance = sprite_render_distance * 0.15;
 
+        // The pipeline was initially set to near
+        let mut is_near = true;
+
         chunk_iter
-            .clone()
             .filter(|(_, _, c)| c.visible.is_visible())
             .for_each(|(rpos, pos, chunk)| {
                 // Skip chunk if it has no sprites
@@ -1728,6 +1730,18 @@ impl<V: RectRasterableVol> Terrain<V> {
                     } else {
                         culling_mode
                     };
+
+                    if dist_sqrd > 16_f32.powi(2) {
+                        if is_near {
+                            is_near = false;
+                            sprite_drawer.set_pipeline_far();
+                        }
+                    } else {
+                        if !is_near {
+                            is_near = true;
+                            sprite_drawer.set_pipeline();
+                        }
+                    }
 
                     sprite_drawer.draw(
                         &chunk.locals,
