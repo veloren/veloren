@@ -60,6 +60,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Improved LoD voxel effect
 - Improved dual wielding animations
 - Complete inventory/bag redesign
+- Rewrote sprite rendering using voxel tracing (DDA). Large sprite view distances are now much faster, thanks to its fragment-limited nature.
 
 ### Removed
 
