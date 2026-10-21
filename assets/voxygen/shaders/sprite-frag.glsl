@@ -30,8 +30,8 @@ layout(location = 0) in vec3 f_pos;
 layout(location = 1) flat in uint f_norm_idx;
 layout(location = 2) flat in float f_select;
 layout(location = 3) flat in ivec4 m_vox;
-layout(location = 4) in vec4 f_inst_glow;
-layout(location = 5) in float f_inst_light;
+layout(location = 4) flat in vec4 f_inst_glow;
+layout(location = 5) flat in float f_inst_light;
 layout(location = 6) in vec3 m_pos;
 
 #ifdef EXPERIMENTAL_DISCARDTRANSPARENCY

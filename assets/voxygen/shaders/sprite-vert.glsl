@@ -45,8 +45,8 @@ layout(location = 0) out vec3 f_pos;
 layout(location = 1) flat out uint f_norm_idx;
 layout(location = 2) flat out float f_select;
 layout(location = 3) flat out ivec4 m_vox;
-layout(location = 4) out vec4 f_inst_glow;
-layout(location = 5) out float f_inst_light;
+layout(location = 4) flat out vec4 f_inst_glow;
+layout(location = 5) flat out float f_inst_light;
 layout(location = 6) out vec3 m_pos;
 #ifdef EXPERIMENTAL_DISCARDTRANSPARENCY
 layout(location = 7) flat out uint f_inst_idx;
