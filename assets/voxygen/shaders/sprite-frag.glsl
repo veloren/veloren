@@ -57,8 +57,8 @@ layout(location = 1) out uvec4 tgt_mat;
 
 const float FADE_DIST = 32.0;
 
-const int WRAP_W_EXP = 10;
-const int WRAP_W = 1 << 10;
+const int WRAP_W_EXP = 11;
+const int WRAP_W = 1 << WRAP_W_EXP;
 const float TMAX = 1000.0;
 
 const uint VOXEL_NONE = 255;

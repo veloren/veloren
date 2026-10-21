@@ -587,11 +587,12 @@ impl SpriteRenderContext {
             let (sprite_atlas_texture_data, sprite_atlas_size) = {
                 prof_span!("finalize");
 
-                let wrap_width = 1024;
+                const WRAP_WIDTH: usize = 1 << 11;
 
                 let mut col_lights = bytemuck::cast_vec(pallete);
-                let height = col_lights.len().div_ceil(wrap_width);
-                let size = Vec2::new(wrap_width, height);
+                let height = col_lights.len().div_ceil(WRAP_WIDTH);
+                let size = Vec2::new(WRAP_WIDTH, height);
+                tracing::info!("Sprite texture size: {}", size);
 
                 col_lights.resize(size.product(), Default::default());
                 (FigureSpriteAtlasData { col_lights }, size.as_())
