@@ -6,7 +6,6 @@ use sprite::{FilteredSpriteData, SpriteData, SpriteModelData, SpriteSpec};
 
 use crate::{
     mesh::{
-        greedy::{GreedyMesh, SpriteAtlasAllocator},
         segment::generate_mesh_base_vol_sprite,
         terrain::{SUNLIGHT_INV, generate_mesh},
     },
@@ -467,8 +466,6 @@ pub type SpriteRenderContextLazy = Box<dyn FnMut(&mut Renderer) -> SpriteRenderC
 
 impl SpriteRenderContext {
     pub fn new(renderer: &mut Renderer) -> SpriteRenderContextLazy {
-        let max_texture_size = renderer.max_texture_size();
-
         struct SpriteWorkerResponse {
             //sprite_config: Arc<SpriteSpec>,
             sprite_data: HashMap<SpriteKind, FilteredSpriteData>,
@@ -484,11 +481,6 @@ impl SpriteRenderContext {
             let sprite_config =
                 Arc::<SpriteSpec>::load_expect("voxygen.voxel.sprite_manifest").cloned();
 
-            let max_size = Vec2::from(u16::try_from(max_texture_size).unwrap_or(u16::MAX));
-            let mut greedy = GreedyMesh::<FigureSpriteAtlasData, SpriteAtlasAllocator>::new(
-                max_size,
-                crate::mesh::greedy::sprite_config(),
-            );
             let mut sprite_mesh = Mesh::new();
             let mut pallete = Vec::new();
 
@@ -552,8 +544,6 @@ impl SpriteRenderContext {
                     let (flat, flat_ao, flat_pallete, size) = generate_mesh_base_vol_sprite(
                         Segment::from_vox_model_index(model, 0, Some(custom_indices))
                             .scaled_by(lod_scale),
-                        (&mut greedy, &mut sprite_mesh, false),
-                        offset.map(|e: f32| e.floor()) * lod_scale,
                     );
 
                     let vox_size = size.as_();

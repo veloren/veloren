@@ -224,12 +224,6 @@ where
 
 pub fn generate_mesh_base_vol_sprite<'a: 'b, 'b, V>(
     vol: V,
-    (greedy, opaque_mesh, vertical_stripes): (
-        &'b mut GreedyMesh<'a, FigureSpriteAtlasData, greedy::SpriteAtlasAllocator>,
-        &'b mut Mesh<SpriteVertex>,
-        bool,
-    ),
-    offset: Vec3<f32>,
 ) -> (
     Vec<u8>,
     impl Iterator<Item = u8>,
@@ -488,6 +482,7 @@ fn should_draw_greedy(
     }
 }
 
+#[allow(dead_code, reason = "I don't know, maybe we could delete it")]
 fn should_draw_greedy_ao(
     vertical_stripes: bool,
     pos: Vec3<i32>,
