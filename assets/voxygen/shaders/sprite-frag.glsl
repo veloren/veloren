@@ -102,7 +102,6 @@ uint dda(Ray ray, ivec3 size, inout uint axis, out float t_hit) {
     ivec3 coord_step = ivec3(sign(ray.dir));
     ivec3 hit_axes_offset = ivec3(ray.dir > vec3(0));
 
-    // vec3 ray_start = fma(ray.dir, vec3(max(0, aabb_hit.tmin)), ray.origin);
     vec3 ray_start = ray.origin;
     // voxel that where the ray is
     ivec3 coord = ivec3(floor(ray_start));
@@ -228,13 +227,6 @@ void main() {
         discard;
     }
 
-    // ray - sphere
-    // vec3 m = m_pos - vec3(4.0);
-    // float descriminent = 4 * (pow(dot(m, dir), 2) - dot(dir, dir) * (dot(m, m) - pow(4, 2)));
-    // if (descriminent < 0.0) {
-    //     discard;
-    // }
-
     vec3 advance = dir * t;
     vec3 hit_pos = m_pos + advance;
     vec3 f_pos = (f_inst_mat * vec4(hit_pos, 1)).xyz - focus_off.xyz;
@@ -270,21 +262,9 @@ void main() {
     }
     vec3 f_norm = normalize(norm);
 
-// #define EXPERIMENTAL_BAREMINIMUM
-
 #ifdef EXPERIMENTAL_BAREMINIMUM
     tgt_color = vec4(simple_lighting(f_pos.xyz, f_col, f_ao), 1);
     tgt_color = vec4(f_col, 1);
-    // tgt_color = vec4(m_pos, 1);
-    // tgt_color = vec4(vec3(mat_id / 8), 1);
-    // tgt_color = vec4(vec3(i) / 16, 1);
-    // tgt_color = vec4(max(vec3(0), f_norm), 1);
-    // tgt_color = vec4(vec3(depth), 1);
-    // tgt_color = vec4(max(dir, vec3(0)), 1);
-    // tgt_color = vec4(step(1, max(dir, vec3(0))), 1);
-    // tgt_color = vec4(vec3(hit_axis) / 3.0, 1);
-    // tgt_color = vec4(vec3(f_norm_idx / 3) / 2.0, 1);
-    // tgt_color = vec4(floor(m_pos) / vec3(m_vox.xyz), 1);
 #else
 
     vec3 cam_to_frag = normalize(f_pos - cam_pos.xyz);
