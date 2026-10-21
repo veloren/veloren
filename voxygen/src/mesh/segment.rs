@@ -336,12 +336,17 @@ where
             let ao_size = size + 1;
             let mut flat_ao_verts = vec![false; ao_size.product() as usize];
 
+            let flat_aabb = Aabb {
+                min: 0.into(),
+                max: size - 1,
+            };
             for (i, (x, y, z)) in iter_xyz(0.into(), ao_size).enumerate() {
                 // Bits of the 8 neighbors, represents opacity, shifted to form a bitmap
                 let bits: [u8; 8] = array::from_fn(|i| {
-                    (flat
-                        .get(get_index(Vec3::new(x, y, z) + OFFSETS[i] - 1, size))
-                        .map(|&v| v != VOXEL_NONE)
+                    let coord = Vec3::new(x, y, z) + OFFSETS[i] - 1;
+                    (flat_aabb
+                        .contains_point(coord)
+                        .then(|| flat[get_index(coord, size)] != VOXEL_NONE)
                         .unwrap_or(false) as u8)
                         << i as u32
                 });
