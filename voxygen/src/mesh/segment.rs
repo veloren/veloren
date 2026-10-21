@@ -342,15 +342,16 @@ where
             };
             for (i, (x, y, z)) in iter_xyz(0.into(), ao_size).enumerate() {
                 // Bits of the 8 neighbors, represents opacity, shifted to form a bitmap
-                let bits: [u8; 8] = array::from_fn(|i| {
-                    let coord = Vec3::new(x, y, z) + OFFSETS[i] - 1;
-                    (flat_aabb
-                        .contains_point(coord)
-                        .then(|| flat[get_index(coord, size)] != VOXEL_NONE)
-                        .unwrap_or(false) as u8)
-                        << i as u32
-                });
-                let bitmap = bits.into_iter().fold(0, |a, b| a | b);
+                let bitmap = (0..8)
+                    .map(|i| {
+                        let coord = Vec3::new(x, y, z) + OFFSETS[i] - 1;
+                        (flat_aabb
+                            .contains_point(coord)
+                            .then(|| flat[get_index(coord, size)] != VOXEL_NONE)
+                            .unwrap_or(false) as u8)
+                            << i as u32
+                    })
+                    .fold(0, |a, b| a | b);
                 flat_ao_verts[i] = LUT[bitmap as usize];
             }
 
@@ -358,11 +359,12 @@ where
             // vecs, maybe we'll rewrite this later
             let flat_ao = iter_xyz(0.into(), size).map(move |(x, y, z)| {
                 // We pack the 8 opacity values of the 8 cell verts into one byte
-                let bits: [u8; 8] = array::from_fn(|i| {
-                    (flat_ao_verts[get_index(Vec3::new(x, y, z) + OFFSETS[i], ao_size)] as u8)
-                        << i as u32
-                });
-                let bitmap = bits.into_iter().fold(0, |a, b| a | b);
+                let bitmap = (0..8)
+                    .map(|i| {
+                        (flat_ao_verts[get_index(Vec3::new(x, y, z) + OFFSETS[i], ao_size)] as u8)
+                            << i as u32
+                    })
+                    .fold(0, |a, b| a | b);
                 bitmap
             });
             flat_ao
