@@ -262,7 +262,7 @@ where
         model_size - 1
     );
 
-    let size = model_size + 2;
+    let size = model_size;
     let (flat, flat_ao, flat_pallete) = {
         const VOXEL_NONE: u8 = u8::MAX;
 
@@ -278,7 +278,7 @@ where
             })
         }
 
-        for (i, (x, y, z)) in iter_xyz(-Vec3::one(), model_size + 1).enumerate() {
+        for (i, (x, y, z)) in iter_xyz(0.into(), model_size).enumerate() {
             let wpos = lower_bound + Vec3::new(x, y, z);
             if let Ok(cell) = vol.get(wpos)
                 && cell.is_filled()

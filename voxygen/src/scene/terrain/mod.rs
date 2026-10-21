@@ -572,7 +572,7 @@ impl SpriteRenderContext {
                         vox_size,
                         vox_index: start_tex_index as u32,
                         scale: sprite_scale,
-                        offset: offset - Vec3::one(),
+                        offset,
                     }
                 });
                 drop(guard);
