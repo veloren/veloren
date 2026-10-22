@@ -293,6 +293,15 @@ where
             (x * h * d + y * d + z) as usize
         };
 
+        /// The LUT takes as input the occupancy of 8 neighbouring voxels
+        /// around a voxel grid point. These occupancy values are [bool]s,
+        /// and get translated into the 8 bits of the index.
+        /// The output value is a [bool] indicating whether the grid point
+        /// should be considered occluded (false) or unoccluded (true).
+        ///
+        /// The grid point is considered as unoccluded when there is at lease
+        /// one clear side, that is, 4 empty voxels (think of 8 cubes stacked as
+        /// a 2x2x2 block).
         static LUT: [bool; 1 << u8::BITS] = {
             let sides = [0b00001111, 0b00110011, 0b01010101];
             let sides = [
