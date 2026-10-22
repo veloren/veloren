@@ -573,6 +573,13 @@ impl SpriteRenderContext {
             let (sprite_atlas_texture_data, sprite_atlas_size) = {
                 prof_span!("finalize");
 
+                // Copied from voxygen/src/mesh/greedy.rs `add_to_atlas`
+                // FIXME: Either make more robust, or explicitly document that limits on texture
+                // size need to be respected for terrain data (the OpenGL minimum requirement is
+                // 1024 × 1024, but in practice almost all computers support 4096 × 4096 or
+                // higher; see
+                // https://feedback.wildfiregames.com/report/opengl/feature/GL_MAX_TEXTURE_SIZE).
+                /// The width of the atlas texture
                 const WRAP_WIDTH: usize = 1 << 11;
 
                 let mut col_lights = bytemuck::cast_vec(buffer);
