@@ -4,7 +4,7 @@ use crate::{
         greedy::{self, GreedyConfig, GreedyMesh},
         terrain::FaceKind,
     },
-    render::{Mesh, ParticleVertex, SpriteVertex, TerrainVertex, pipelines::FigureSpriteAtlasData},
+    render::{Mesh, ParticleVertex, TerrainVertex, pipelines::FigureSpriteAtlasData},
     scene::math,
 };
 use common::{
@@ -13,7 +13,6 @@ use common::{
     vol::{BaseVol, FilledVox, ReadVol, SizedVol},
 };
 use core::convert::TryFrom;
-use std::array;
 use vek::*;
 
 //    /// NOTE: bone_idx must be in [0, 15] (may be bumped to [0, 31] at some
@@ -266,14 +265,15 @@ where
         // TODO: [itertools::iproduct!] is much better than this.
         // Rewrite all coord iterating code with it at some point,
         // or make more utility functions like iter_zyx using it.
-        fn iter_xyz(min: Vec3<i32>, max: Vec3<i32>) -> impl Iterator<Item = (i32, i32, i32)> {
+        /// Z-first
+        fn iter_xyz(min: Vec3<i32>, max: Vec3<i32>) -> impl Iterator<Item = Vec3<i32>> {
             (min.x..max.x).flat_map(move |x| {
-                (min.y..max.y).flat_map(move |y| (min.z..max.z).map(move |z| (x, y, z)))
+                (min.y..max.y).flat_map(move |y| (min.z..max.z).map(move |z| Vec3::new(x, y, z)))
             })
         }
 
-        for (i, (x, y, z)) in iter_xyz(0.into(), model_size).enumerate() {
-            let wpos = lower_bound + Vec3::new(x, y, z);
+        for (i, coord) in iter_xyz(0.into(), model_size).enumerate() {
+            let wpos = lower_bound + coord;
             if let Ok(cell) = vol.get(wpos)
                 && cell.is_filled()
             {
@@ -325,16 +325,8 @@ where
         };
 
         let flat_ao = {
-            static OFFSETS: [Vec3<i32>; 8] = [
-                Vec3::new(0, 0, 0),
-                Vec3::new(1, 0, 0),
-                Vec3::new(0, 1, 0),
-                Vec3::new(1, 1, 0),
-                Vec3::new(0, 0, 1),
-                Vec3::new(1, 0, 1),
-                Vec3::new(0, 1, 1),
-                Vec3::new(1, 1, 1),
-            ];
+            // Turns xyz (z-first) into zyx (x-first)
+            let iter_offsets = || iter_xyz(0.into(), 2.into()).map(Vec3::zyx);
 
             let ao_size = size + 1;
             let mut flat_ao_verts = vec![false; ao_size.product() as usize];
@@ -343,31 +335,29 @@ where
                 min: 0.into(),
                 max: size - 1,
             };
-            for (i, (x, y, z)) in iter_xyz(0.into(), ao_size).enumerate() {
+            for (i, coord) in iter_xyz(0.into(), ao_size).enumerate() {
                 // Bits of the 8 neighbors, represents opacity, shifted to form a bitmap
-                let bitmap = (0..8)
-                    .map(|i| {
-                        let coord = Vec3::new(x, y, z) + OFFSETS[i] - 1;
-                        (flat_aabb
-                            .contains_point(coord)
-                            .then(|| flat[get_index(coord, size)] != VOXEL_NONE)
-                            .unwrap_or(false) as u8)
-                            << i as u32
+                let bitmap = iter_offsets()
+                    .map(|offset| {
+                        let coord = coord + offset - 1;
+                        flat_aabb.contains_point(coord)
+                            && flat[get_index(coord, size)] != VOXEL_NONE
                     })
-                    .fold(0, |a, b| a | b);
+                    .fold(0, |bits, b| bits << 1 | b as u8)
+                     // Though a vertex AO value only cares whether there was
+                     // an empty side or not, but I still kept this for consistency
+                    .reverse_bits();
                 flat_ao_verts[i] = LUT[bitmap as usize];
             }
 
             // Yes, I love iterators. But still, it's wasteful to allocate so many
             // vecs, maybe we'll rewrite this later
-            let flat_ao = iter_xyz(0.into(), size).map(move |(x, y, z)| {
+            let flat_ao = iter_xyz(0.into(), size).map(move |coord| {
                 // We pack the 8 opacity values of the 8 cell verts into one byte
-                let bitmap = (0..8)
-                    .map(|i| {
-                        (flat_ao_verts[get_index(Vec3::new(x, y, z) + OFFSETS[i], ao_size)] as u8)
-                            << i as u32
-                    })
-                    .fold(0, |a, b| a | b);
+                let bitmap = iter_offsets()
+                    .map(|offset| flat_ao_verts[get_index(coord + offset, ao_size)])
+                    .fold(0, |bits, b| bits << 1 | b as u8)
+                    .reverse_bits();
                 bitmap
             });
             flat_ao
