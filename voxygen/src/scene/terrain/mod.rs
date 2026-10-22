@@ -481,6 +481,9 @@ impl SpriteRenderContext {
             let sprite_config =
                 Arc::<SpriteSpec>::load_expect("voxygen.voxel.sprite_manifest").cloned();
 
+            // A large atlas texture containing every sprite. Each sprite has a 256B-aligned
+            // slot, and each slot has three 4B-aligned sections, storing the sprite's
+            // geometry, AO values, and material palette
             let mut buffer = Vec::new();
 
             let mut config_to_data = |sprite_model_config: &_| {
