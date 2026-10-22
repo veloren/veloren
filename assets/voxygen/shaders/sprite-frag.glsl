@@ -264,7 +264,6 @@ void main() {
 
 #ifdef EXPERIMENTAL_BAREMINIMUM
     tgt_color = vec4(simple_lighting(f_pos.xyz, f_col, f_ao), 1);
-    tgt_color = vec4(f_col, 1);
 #else
 
     vec3 cam_to_frag = normalize(f_pos - cam_pos.xyz);
