@@ -539,8 +539,7 @@ impl SpriteRenderContext {
 
                     // Get starting texel index of this model
                     let start_tex_index = pallete.len() / 4;
-                    // Mesh generation exclusively acts using side effects; it
-                    // has no interesting return value, but updates the mesh.
+
                     let (flat, flat_ao, flat_pallete, size) = generate_mesh_base_vol_sprite(
                         Segment::from_vox_model_index(model, 0, Some(custom_indices))
                             .scaled_by(lod_scale),
