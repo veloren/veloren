@@ -465,7 +465,7 @@ pub struct SpriteRenderContext {
 pub type SpriteRenderContextLazy = Box<dyn FnMut(&mut Renderer) -> SpriteRenderContext>;
 
 impl SpriteRenderContext {
-    pub fn new(renderer: &mut Renderer) -> SpriteRenderContextLazy {
+    pub fn new(_renderer: &mut Renderer) -> SpriteRenderContextLazy {
         struct SpriteWorkerResponse {
             //sprite_config: Arc<SpriteSpec>,
             sprite_data: HashMap<SpriteKind, FilteredSpriteData>,
@@ -481,23 +481,7 @@ impl SpriteRenderContext {
             let sprite_config =
                 Arc::<SpriteSpec>::load_expect("voxygen.voxel.sprite_manifest").cloned();
 
-            let mut sprite_mesh = Mesh::new();
             let mut pallete = Vec::new();
-
-            let verts = [[0, 0], [1, 0], [1, 1], [0, 1]];
-            let quads = [
-                verts.map(|[x, y]| Vec3::new(1, x, y)), // +X
-                verts.map(|[x, y]| Vec3::new(y, 1, x)), // +Y
-                verts.map(|[x, y]| Vec3::new(x, y, 1)), // +Z
-                verts.map(|[y, x]| Vec3::new(0, x, y)), // -X flip xy
-                verts.map(|[y, x]| Vec3::new(y, 0, x)), // -Y flip xy
-                verts.map(|[y, x]| Vec3::new(x, y, 0)), // -Z flip xy
-            ];
-            for (i, quad) in quads.iter().enumerate() {
-                let norm_axis = (i % 3) as u32;
-                let [a, b, c, d] = quad.map(|v| SpriteVertex::new(v, norm_axis));
-                sprite_mesh.push_quad(Quad::new(a, b, c, d));
-            }
 
             let mut config_to_data = |sprite_model_config: &_| {
                 let SpriteModelConfig {
@@ -597,6 +581,9 @@ impl SpriteRenderContext {
                 (FigureSpriteAtlasData { col_lights }, size.as_())
             };
 
+            let mut sprite_mesh = Mesh::new();
+            push_cube_mesh(&mut sprite_mesh);
+
             SpriteWorkerResponse {
                 //sprite_config,
                 sprite_data,
@@ -649,6 +636,23 @@ impl SpriteRenderContext {
             }
         };
         Box::new(move |renderer| init.get_or_init(|| closure(renderer)).clone())
+    }
+}
+
+fn push_cube_mesh(sprite_mesh: &mut Mesh<SpriteVertex>) {
+    let verts = [[0, 0], [1, 0], [1, 1], [0, 1]];
+    let quads = [
+        verts.map(|[x, y]| Vec3::new(1, x, y)), // +X
+        verts.map(|[x, y]| Vec3::new(y, 1, x)), // +Y
+        verts.map(|[x, y]| Vec3::new(x, y, 1)), // +Z
+        verts.map(|[y, x]| Vec3::new(0, x, y)), // -X flip xy
+        verts.map(|[y, x]| Vec3::new(y, 0, x)), // -Y flip xy
+        verts.map(|[y, x]| Vec3::new(x, y, 0)), // -Z flip xy
+    ];
+    for (i, quad) in quads.iter().enumerate() {
+        let norm_axis = (i % 3) as u32;
+        let [a, b, c, d] = quad.map(|v| SpriteVertex::new(v, norm_axis));
+        sprite_mesh.push_quad(Quad::new(a, b, c, d));
     }
 }
 
