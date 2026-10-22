@@ -68,19 +68,6 @@ struct Ray {
     vec3 origin, dir, inv_dir;
 };
 
-ivec3 imix(ivec3 a, ivec3 b, bvec3 c) {
-    // return ivec3(
-    //     c.x ? b.x : a.x,
-    //     c.y ? b.y : a.y,
-    //     c.z ? b.z : a.z
-    // );
-    return ivec3(mix(a, b, ivec3(c)));
-}
-
-// z-first
-int grid_index(ivec3 coord, ivec3 size) {
-    return coord.z + (coord.y + coord.x * size.y) * size.z;
-}
 
 int align_tex(int index) {
     return (index >> 2) + int((index & 3) != 0);
@@ -93,7 +80,8 @@ vec4 get_tex(int index) {
 }
 
 uint get_voxel(ivec3 coord, int vox_ptr) {
-    int index = grid_index(coord, m_vox.xyz);
+    // z-first
+    int index = coord.z + (coord.y + coord.x * m_vox.y) * m_vox.z;
     int tex_index = index >> 2;
     return uint(get_tex(vox_ptr + tex_index)[index & 3] * 255.0);
 }
@@ -110,7 +98,7 @@ uint dda(Ray ray, ivec3 size, inout uint axis, out float t_hit) {
     vec3 t = mix((vec3(coord + hit_axes_offset) - ray.origin) * ray.inv_dir, vec3(TMAX), vec3(ray.dir == vec3(0)));
 
     vec3 t_step = abs(ray.inv_dir);
-    ivec3 end = imix(size - 1, ivec3(0), ray.dir < vec3(0));
+    ivec3 end = ivec3(mix(size - 1, ivec3(0), ray.dir < vec3(0)));
 
     uint i = 0;
     while (true) {
@@ -162,26 +150,16 @@ vec4 get_material_raw(uint mat_id, int mat_ptr) {
 float get_ao(vec3 pos, int ao_ptr) {
     vec3 rel = fract(pos);
     uint ao = get_voxel(ivec3(pos), ao_ptr);
-    float verts[8] = float[](
-        float((ao >> 0) & 0x1),
-        float((ao >> 1) & 0x1),
-        float((ao >> 2) & 0x1),
-        float((ao >> 3) & 0x1),
-        float((ao >> 4) & 0x1),
-        float((ao >> 5) & 0x1),
-        float((ao >> 6) & 0x1),
-        float((ao >> 7) & 0x1)
-    );
 
     float value = mix(
         mix(
-            mix(verts[0], verts[1], rel.x),
-            mix(verts[2], verts[3], rel.x),
+            mix(float((ao >> 0) & 0x1), float((ao >> 1) & 0x1), rel.x),
+            mix(float((ao >> 2) & 0x1), float((ao >> 3) & 0x1), rel.x),
             rel.y
         ),
         mix(
-            mix(verts[4], verts[5], rel.x),
-            mix(verts[6], verts[7], rel.x),
+            mix(float((ao >> 4) & 0x1), float((ao >> 5) & 0x1), rel.x),
+            mix(float((ao >> 6) & 0x1), float((ao >> 7) & 0x1), rel.x),
             rel.y
         ),
         rel.z
