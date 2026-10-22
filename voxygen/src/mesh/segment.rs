@@ -221,7 +221,7 @@ where
     (Mesh::new(), Mesh::new(), Mesh::new(), bounds)
 }
 
-pub fn generate_mesh_base_vol_sprite<'a: 'b, 'b, V>(
+pub fn generate_atlas_base_vol_sprite<'a: 'b, 'b, V>(
     vol: V,
 ) -> (
     Vec<u8>,
@@ -256,11 +256,11 @@ where
     );
 
     let size = model_size;
-    let (flat, flat_ao, flat_pallete) = {
+    let (flat, flat_ao, flat_palette) = {
         const VOXEL_NONE: u8 = u8::MAX;
 
         let mut flat = vec![VOXEL_NONE; size.product() as usize];
-        let mut flat_pallete = Vec::with_capacity(256);
+        let mut flat_palette = Vec::with_capacity(256);
 
         // TODO: [itertools::iproduct!] is much better than this.
         // Rewrite all coord iterating code with it at some point,
@@ -277,12 +277,12 @@ where
             if let Ok(cell) = vol.get(wpos)
                 && cell.is_filled()
             {
-                flat[i] = flat_pallete
+                flat[i] = flat_palette
                     .iter()
                     .position(|c| c == cell)
                     .unwrap_or_else(|| {
-                        let i = flat_pallete.len();
-                        flat_pallete.push(*cell);
+                        let i = flat_palette.len();
+                        flat_palette.push(*cell);
                         i
                     }) as u8;
             }
@@ -368,12 +368,12 @@ where
             TerrainVertex::make_col(cell.get_color().unwrap_or_else(Rgb::zero), surf)
         };
 
-        let flat_pallete = flat_pallete.into_iter().map(make_cell_col);
+        let flat_palette = flat_palette.into_iter().map(make_cell_col);
 
-        (flat, flat_ao, flat_pallete)
+        (flat, flat_ao, flat_palette)
     };
 
-    (flat, flat_ao, flat_pallete, size)
+    (flat, flat_ao, flat_palette, size)
 }
 
 pub fn generate_mesh_base_vol_particle<'a: 'b, 'b, V>(

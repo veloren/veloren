@@ -6,7 +6,7 @@ use sprite::{FilteredSpriteData, SpriteData, SpriteModelData, SpriteSpec};
 
 use crate::{
     mesh::{
-        segment::generate_mesh_base_vol_sprite,
+        segment::generate_atlas_base_vol_sprite,
         terrain::{SUNLIGHT_INV, generate_mesh},
     },
     render::{
@@ -481,7 +481,7 @@ impl SpriteRenderContext {
             let sprite_config =
                 Arc::<SpriteSpec>::load_expect("voxygen.voxel.sprite_manifest").cloned();
 
-            let mut pallete = Vec::new();
+            let mut buffer = Vec::new();
 
             let mut config_to_data = |sprite_model_config: &_| {
                 let SpriteModelConfig {
@@ -522,9 +522,9 @@ impl SpriteRenderContext {
                         };
 
                     // Get starting texel index of this model
-                    let start_tex_index = pallete.len() / 4;
+                    let start_tex_index = buffer.len() / 4;
 
-                    let (flat, flat_ao, flat_pallete, size) = generate_mesh_base_vol_sprite(
+                    let (flat, flat_ao, flat_palette, size) = generate_atlas_base_vol_sprite(
                         Segment::from_vox_model_index(model, 0, Some(custom_indices))
                             .scaled_by(lod_scale),
                     );
@@ -532,12 +532,12 @@ impl SpriteRenderContext {
                     let vox_size = size.as_();
                     assert!(flat.len() == vox_size.product() as usize);
 
-                    pallete.extend(flat);
-                    pallete.resize(pallete.len().next_multiple_of(4), 0);
-                    pallete.extend(flat_ao);
-                    pallete.resize(pallete.len().next_multiple_of(4), 0);
-                    pallete.extend(flat_pallete.into_iter().flatten());
-                    pallete.resize(pallete.len().next_multiple_of(256), 0);
+                    buffer.extend(flat);
+                    buffer.resize(buffer.len().next_multiple_of(4), 0);
+                    buffer.extend(flat_ao);
+                    buffer.resize(buffer.len().next_multiple_of(4), 0);
+                    buffer.extend(flat_palette.into_iter().flatten());
+                    buffer.resize(buffer.len().next_multiple_of(256), 0);
 
                     let sprite_scale = Vec3::one() / lod_scale;
 
@@ -572,7 +572,7 @@ impl SpriteRenderContext {
 
                 const WRAP_WIDTH: usize = 1 << 11;
 
-                let mut col_lights = bytemuck::cast_vec(pallete);
+                let mut col_lights = bytemuck::cast_vec(buffer);
                 let height = col_lights.len().div_ceil(WRAP_WIDTH);
                 let size = Vec2::new(WRAP_WIDTH, height);
                 tracing::info!("Sprite texture size: {}", size);
