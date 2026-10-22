@@ -230,6 +230,12 @@ void main() {
     f_ao = f_ao * (1 - min) + min;
     uint material = 0xFFu;
     vec3 f_col = raw_extract_col_attr(raw, material);
+
+    // Determine normal
+    // TODO: do changes here effect perf on vulkan
+    // TODO: dx12 doesn't like dynamic index
+    // TODO: use mix?
+    // Shader@0x000001AABD89BEE0(112,43-53): error X4576: Input array signature parameter  cannot be indexed dynamically.
     vec3 norm;
     if (axis == 0) {
         norm = f_inst_mat[0].xyz * -sign(dir[0]);

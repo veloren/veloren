@@ -134,11 +134,6 @@ void main() {
 
     m_pos = v_pos;
 
-    // Determine normal
-    // TODO: do changes here effect perf on vulkan
-    // TODO: dx12 doesn't like dynamic index
-    // TODO: use mix?
-    // Shader@0x000001AABD89BEE0(112,43-53): error X4576: Input array signature parameter  cannot be indexed dynamically.
     uint index = v_pos_norm >> 3 & 3u;
     f_norm_idx = index;
 
