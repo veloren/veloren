@@ -294,9 +294,9 @@ where
         };
 
         /// The LUT takes as input the occupancy of 8 neighbouring voxels
-        /// around a voxel grid point. These occupancy values are [bool]s,
+        /// around a voxel grid point. These occupancy values are [`bool`]s,
         /// and get translated into the 8 bits of the index.
-        /// The output value is a [bool] indicating whether the grid point
+        /// The output value is a [`bool`] indicating whether the grid point
         /// should be considered occluded (false) or unoccluded (true).
         ///
         /// The grid point is considered as unoccluded when there is at lease
