@@ -255,6 +255,15 @@ where
         size - 1
     );
 
+    // For every cell in the model, if it isn't in the palette, push the cell into
+    // the palette and reference the palette index in the flat grid.
+    //
+    // Then, for every grid point, we look up the AO value based on the opacity of
+    // its 8 neighboring voxels.
+    //
+    // Each voxel cell in the flat grid has 8 vertices, so we pack the 8
+    // corresponding AO value into one byte, which can then be fetched with one
+    // texture read on the GPU.
     let (flat, flat_ao, flat_palette) = {
         const VOXEL_NONE: u8 = u8::MAX;
 
