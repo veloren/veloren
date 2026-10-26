@@ -247,15 +247,14 @@ where
             && i16::try_from(lower_bound.z).is_ok(),
         "Sprite offsets should fit in i16",
     );
-    let model_size = upper_bound - lower_bound + 1;
+    let size = upper_bound - lower_bound + 1;
     // TODO: Should this be 16, 16, 64?
     assert!(
-        model_size.x <= 32 && model_size.y <= 32 && model_size.z <= 64,
+        size.x <= 32 && size.y <= 32 && size.z <= 64,
         "Sprite size out of bounds: {:?} ≤ (31, 31, 63)",
-        model_size - 1
+        size - 1
     );
 
-    let size = model_size;
     let (flat, flat_ao, flat_palette) = {
         const VOXEL_NONE: u8 = u8::MAX;
 
@@ -272,7 +271,7 @@ where
             })
         }
 
-        for (i, coord) in iter_xyz(0.into(), model_size).enumerate() {
+        for (i, coord) in iter_xyz(0.into(), size).enumerate() {
             let wpos = lower_bound + coord;
             if let Ok(cell) = vol.get(wpos)
                 && cell.is_filled()
