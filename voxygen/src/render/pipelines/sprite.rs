@@ -32,18 +32,19 @@ pub struct Vertex {
 
 impl Vertex {
     // NOTE: Limit to 4 (x) × 4 (y) × 4 (z).
-    pub fn new(pos: Vec3<u32>, norm_axis: u32) -> Self {
+    pub fn new(pos: Vec3<u32>, norm_axis: u32, norm_is_positive: bool) -> Self {
         Self {
             pos_norm: (pos.x & 0b1)
                 | ((pos.y & 0b1) << 1)
                 | ((pos.z & 0b1) << 2)
-                | ((norm_axis & 0x3) << 3),
+                | ((norm_axis & 0x3) << 3)
+                | ((norm_is_positive as u32) << 5),
         }
     }
 }
 
 impl Default for Vertex {
-    fn default() -> Self { Self::new(Vec3::zero(), 0) }
+    fn default() -> Self { Self::new(Vec3::zero(), 0, false) }
 }
 
 impl VertexTrait for Vertex {
@@ -269,7 +270,7 @@ impl SpritePipeline {
                 topology: wgpu::PrimitiveTopology::TriangleList,
                 strip_index_format: None,
                 front_face: wgpu::FrontFace::Ccw,
-                cull_mode: Some(wgpu::Face::Back),
+                cull_mode: None,
                 unclipped_depth: false,
                 polygon_mode: if pipeline_modes
                     .experimental_shaders
@@ -336,6 +337,7 @@ impl SpritePipeline {
         };
 
         let pipeline = device.create_render_pipeline(&descriptor);
+        descriptor.primitive.cull_mode = Some(wgpu::Face::Back);
         descriptor.fragment.as_mut().unwrap().module = fs_far_module;
         let pipeline_far = device.create_render_pipeline(&descriptor);
 

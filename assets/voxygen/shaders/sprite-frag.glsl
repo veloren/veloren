@@ -37,6 +37,7 @@ layout(location = 6) in vec3 m_pos;
 #ifdef EXPERIMENTAL_DISCARDTRANSPARENCY
 layout(location = 7) flat in uint f_inst_idx;
 #endif
+layout(location = 8) flat in vec3 m_cam_pos;
 layout(location = 9) in vec3 m_ray_dir;
 layout(location = 10) flat in vec4 f_inst_mat0;
 layout(location = 11) flat in vec4 f_inst_mat1;
@@ -167,6 +168,50 @@ float get_ao(vec3 pos, int ao_ptr) {
     return value;
 }
 
+bool aabb(vec3 bmin, vec3 bmax, Ray ray, out float tmin, out int axis) {
+    vec3 t1 = (bmin - ray.origin) * ray.inv_dir;
+    vec3 t2 = (bmax - ray.origin) * ray.inv_dir;
+
+    vec3 tnear = min(t1, t2);
+    vec3 tfar = max(t1, t2);
+
+    float tmax = min(tfar.x, min(tfar.y, tfar.z));
+
+    // The ray is intersecting AABB, but the whole AABB is behing us
+    if (tmax < 0) {
+        return false;
+    }
+
+    // Need to know which axis
+    if (tnear.x > tnear.y) {
+        if (tnear.x > tnear.z) {
+            tmin = tnear.x;
+            axis = 0;
+        } else {
+            tmin = tnear.z;
+            axis = 2;
+        }
+    } else {
+        if (tnear.y > tnear.z) {
+            tmin = tnear.y;
+            axis = 1;
+        } else {
+            tmin = tnear.z;
+            axis = 2;
+        }
+    }
+
+
+    // if tmin > tmax: the ray doesn't intersect AABB
+    // else: tmin < 0: starts within AABB
+    //       tmin > 0: starts outside
+    return tmin <= tmax;
+}
+
+bool within(vec3 x, vec3 min, vec3 max) {
+    return all(min <= x) && all(x < max);
+}
+
 void main() {
     #ifdef EXPERIMENTAL_DISCARDTRANSPARENCY
         float dither_factor = 1.0 - clamp((distance(focus_pos.xy, f_pos.xy) - (sprite_render_distance - FADE_DIST)) / FADE_DIST, 0, 1);
@@ -175,16 +220,38 @@ void main() {
         }
     #endif
 
+
+    uint axis = f_norm_idx & 0x3u;
+    vec3 dir = m_ray_dir;
+    Ray ray = Ray(m_pos, dir, 1 / dir);
+
+    #ifdef WRITE_DEPTH
+    const vec3 NEAR_CULL_MARGIN = vec3(2.75);
+    bool is_pos = (f_norm_idx >> 2) == 1;
+    if (within(m_cam_pos, -NEAR_CULL_MARGIN, m_vox.xyz + NEAR_CULL_MARGIN)) {
+        ray.origin = m_cam_pos;
+        if (!within(m_cam_pos, vec3(0), m_vox.xyz)) {
+            float t;
+            if (!aabb(vec3(0), m_vox.xyz, ray, t, axis)) {
+                discard;
+            }
+            ray.origin += ray.dir * t;
+        }
+    } else if ((m_ray_dir[axis] > 0) == is_pos) {
+        discard;
+    }
+    #endif
+
+
     mat4 f_inst_mat;
     f_inst_mat[0] = f_inst_mat0;
     f_inst_mat[1] = f_inst_mat1;
     f_inst_mat[2] = f_inst_mat2;
     f_inst_mat[3] = f_inst_mat3;
 
+
     float t;
-    vec3 dir = m_ray_dir;
-    uint axis = f_norm_idx;
-    uint mat_id = dda(Ray(m_pos, dir, 1 / dir), m_vox.xyz, axis, t);
+    uint mat_id = dda(ray, m_vox.xyz, axis, t);
 
     if (mat_id == OUT_OF_BOUNDS) {
         ivec3 c = ivec3(m_pos);
@@ -206,7 +273,7 @@ void main() {
     }
 
     vec3 advance = dir * t;
-    vec3 hit_pos = m_pos + advance;
+    vec3 hit_pos = ray.origin + advance;
     vec3 f_pos = (f_inst_mat * vec4(hit_pos, 1)).xyz;
 
     #ifdef WRITE_DEPTH

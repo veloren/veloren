@@ -649,7 +649,8 @@ fn push_cube_mesh(sprite_mesh: &mut Mesh<SpriteVertex>) {
     ];
     for (i, quad) in quads.iter().enumerate() {
         let norm_axis = (i % 3) as u32;
-        let [a, b, c, d] = quad.map(|v| SpriteVertex::new(v, norm_axis));
+        let norm_pos = i / 3 == 0;
+        let [a, b, c, d] = quad.map(|v| SpriteVertex::new(v, norm_axis, norm_pos));
         sprite_mesh.push_quad(Quad::new(a, b, c, d));
     }
 }

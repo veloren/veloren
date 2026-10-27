@@ -51,6 +51,7 @@ layout(location = 6) out vec3 m_pos;
 #ifdef EXPERIMENTAL_DISCARDTRANSPARENCY
 layout(location = 7) flat out uint f_inst_idx;
 #endif
+layout(location = 8) flat out vec3 m_cam_pos;
 layout(location = 9) out vec3 m_ray_dir;
 layout(location = 10) flat out vec4 f_inst_mat0;
 layout(location = 11) flat out vec4 f_inst_mat1;
@@ -145,7 +146,7 @@ void main() {
 
     m_pos = v_pos;
 
-    uint index = v_pos_norm >> 3 & 3u;
+    uint index = v_pos_norm >> 3 & 0x7u;
     f_norm_idx = index;
 
     #ifndef EXPERIMENTAL_BAREMINIMUM
@@ -231,7 +232,9 @@ void main() {
 
     f_pos = (f_inst_mat * vec4(v_pos, 1.0)).xyz;
 
-    m_ray_dir = (inverse(f_inst_mat) * vec4(f_pos - cam_pos.xyz, 0)).xyz;
+    mat4 inv = inverse(f_inst_mat);
+    m_cam_pos = (inv * vec4(cam_pos.xyz, 1)).xyz;
+    m_ray_dir = (inv * vec4(f_pos, 1)).xyz - m_cam_pos;
 
     f_inst_mat0 = f_inst_mat[0];
     f_inst_mat1 = f_inst_mat[1];
