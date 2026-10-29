@@ -498,22 +498,16 @@ impl SpriteRenderContext {
                 let offset = Vec3::from(*offset);
                 let lod_axes = Vec3::from(*lod_axes);
                 let model = DotVox::load_expect(model);
-                let zero = Vec3::zero();
                 let model = &model.read().0;
                 let model_size = if let Some(model) = model.models.first() {
                     let dot_vox::Size { x, y, z } = model.size;
-                    Vec3::new(x, y, z)
+                    Vec3::new(x, y, z).as_()
                 } else {
-                    zero
+                    0.0.into()
                 };
                 let max_model_size = Vec3::new(31.0, 31.0, 63.0);
                 let model_scale = max_model_size.map2(model_size, |max_sz: f32, cur_sz| {
-                    let scale = max_sz / max_sz.max(cur_sz as f32);
-                    if scale < 1.0 && (cur_sz as f32 * scale).ceil() > max_sz {
-                        scale - 0.001
-                    } else {
-                        scale
-                    }
+                    max_sz / max_sz.max(cur_sz)
                 });
                 prof_span!(guard, "mesh sprite");
                 let lod_sprite_data = scaled.map(|lod_scale_orig| {
@@ -543,12 +537,10 @@ impl SpriteRenderContext {
                     buffer.extend(flat_palette.into_iter().flatten());
                     buffer.resize(buffer.len().next_multiple_of(256), 0);
 
-                    let sprite_scale = Vec3::one() / lod_scale;
-
                     SpriteModelData {
                         vox_size,
                         vox_index: start_tex_index as u32,
-                        scale: sprite_scale,
+                        scale: size.as_() / model_size,
                         offset,
                     }
                 });
