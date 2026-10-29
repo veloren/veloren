@@ -2,6 +2,7 @@ mod sprite;
 mod watcher;
 
 pub use self::watcher::{BlocksOfInterest, FireplaceType, Interaction};
+use egui::emath::Float;
 use sprite::{FilteredSpriteData, SpriteData, SpriteModelData, SpriteSpec};
 
 use crate::{
@@ -1671,6 +1672,7 @@ impl<V: RectRasterableVol> Terrain<V> {
         sprite_drawer: &mut SpriteDrawer<'_, 'a>,
         focus_pos: Vec3<f32>,
         cam_pos: Vec3<f32>,
+        cam_dir: Vec3<f32>,
         sprite_render_distance: f32,
         culling_mode: CullingMode,
     ) {
@@ -1680,13 +1682,19 @@ impl<V: RectRasterableVol> Terrain<V> {
             (e as i32).div_euclid(sz as i32)
         });
 
+        // Project chunk position to the view direction for sorting
+        let get_depth = |x| cam_dir.xy().dot(x);
+
         // Avoid switching textures
-        let chunk_iter = Spiral2d::new()
+        let mut chunks: Vec<_> = Spiral2d::new()
             .filter_map(|rpos| {
                 let pos = focus_chunk + rpos;
                 Some((rpos, pos, self.chunks.get(&pos)?))
             })
-            .take(self.chunks.len());
+            .take(self.chunks.len())
+            .filter(|(_, _, c)| c.visible.is_visible())
+            .collect();
+        chunks.sort_by_cached_key(|(_, pos, _)| get_depth(pos.as_()).ord());
 
         let chunk_size = V::RECT_SIZE.map(|e| e as f32);
 
@@ -1698,63 +1706,61 @@ impl<V: RectRasterableVol> Terrain<V> {
         // The pipeline was initially set to near
         let mut is_near = true;
 
-        chunk_iter
-            .filter(|(_, _, c)| c.visible.is_visible())
-            .for_each(|(rpos, pos, chunk)| {
-                // Skip chunk if it has no sprites
-                if chunk.sprite_instances[0].0.count() == 0 {
-                    return;
-                }
+        for (rpos, pos, chunk) in &chunks {
+            // Skip chunk if it has no sprites
+            if chunk.sprite_instances[0].0.count() == 0 {
+                return;
+            }
 
-                let chunk_center = pos.map2(chunk_size, |e, sz| (e as f32 + 0.5) * sz);
-                let focus_dist_sqrd = Vec2::from(focus_pos).distance_squared(chunk_center);
-                let dist_sqrd = Aabr {
-                    min: chunk_center - chunk_size * 0.5,
-                    max: chunk_center + chunk_size * 0.5,
-                }
-                .projected_point(cam_pos.xy())
-                .distance_squared(cam_pos.xy());
+            let chunk_center = pos.map2(chunk_size, |e, sz| (e as f32 + 0.5) * sz);
+            let focus_dist_sqrd = Vec2::from(focus_pos).distance_squared(chunk_center);
+            let dist_sqrd = Aabr {
+                min: chunk_center - chunk_size * 0.5,
+                max: chunk_center + chunk_size * 0.5,
+            }
+            .projected_point(cam_pos.xy())
+            .distance_squared(cam_pos.xy());
 
-                if focus_dist_sqrd < sprite_render_distance.powi(2) {
-                    let lod_level = if dist_sqrd < sprite_high_detail_distance.powi(2) {
-                        0
-                    } else if dist_sqrd < sprite_hid_detail_distance.powi(2) {
-                        1
-                    } else if dist_sqrd < sprite_mid_detail_distance.powi(2) {
-                        2
-                    } else if dist_sqrd < sprite_low_detail_distance.powi(2) {
-                        3
-                    } else {
-                        4
-                    };
+            if focus_dist_sqrd < sprite_render_distance.powi(2) {
+                let lod_level = if dist_sqrd < sprite_high_detail_distance.powi(2) {
+                    0
+                } else if dist_sqrd < sprite_hid_detail_distance.powi(2) {
+                    1
+                } else if dist_sqrd < sprite_mid_detail_distance.powi(2) {
+                    2
+                } else if dist_sqrd < sprite_low_detail_distance.powi(2) {
+                    3
+                } else {
+                    4
+                };
 
-                    // Always draw all of close chunks to avoid terrain 'popping'
-                    let culling_mode = if rpos.magnitude_squared() < NEVER_CULL_DIST.pow(2) {
-                        CullingMode::None
-                    } else {
-                        culling_mode
-                    };
+                // Always draw all of close chunks to avoid terrain 'popping'
+                let culling_mode = if rpos.magnitude_squared() < NEVER_CULL_DIST.pow(2) {
+                    CullingMode::None
+                } else {
+                    culling_mode
+                };
 
-                    if dist_sqrd > 16_f32.powi(2) {
-                        if is_near {
-                            is_near = false;
-                            sprite_drawer.set_pipeline_far();
-                        }
-                    } else {
-                        if !is_near {
-                            is_near = true;
-                            sprite_drawer.set_pipeline();
-                        }
+                if dist_sqrd > 16_f32.powi(2) {
+                    if is_near {
+                        is_near = false;
+                        sprite_drawer.set_pipeline_far();
                     }
-
-                    sprite_drawer.draw(
-                        &chunk.locals,
-                        &chunk.sprite_instances[lod_level].0,
-                        &chunk.sprite_instances[lod_level].1,
-                        culling_mode,
-                    );
+                } else {
+                    if !is_near {
+                        is_near = true;
+                        sprite_drawer.set_pipeline();
+                    }
                 }
-            });
+
+                sprite_drawer.draw(
+                    &chunk.locals,
+                    &chunk.sprite_instances[lod_level].0,
+                    &chunk.sprite_instances[lod_level].1,
+                    culling_mode,
+                );
+            }
+        }
     }
 
     pub fn render_translucent<'a>(
