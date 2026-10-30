@@ -162,15 +162,11 @@ void main() {
                     vec4(rot_z[2], 0),
                     vec4(delta - rot_z * delta, 1)
                 );
+                // Apply to the model space
                 f_inst_mat *= rot_z_off;
             }
         }
     #endif
-
-    // Transform into chunk space and scale
-    f_pos = (f_inst_mat * vec4(v_pos, 1.0)).xyz;
-    // Transform info world space
-    f_pos += chunk_offs;
 
     vec3 offset = vec3(0);
 
@@ -182,10 +178,8 @@ void main() {
     #endif
 
     #ifdef EXPERIMENTAL_CURVEDWORLD
-        offset.z -= pow(distance(f_pos.xy + focus_off.xy, focus_pos.xy + focus_off.xy) * 0.05, 2);
+        offset.z -= pow(distance(sprite_pos.xy, focus_pos.xy) * 0.05, 2);
     #endif
-
-    f_pos += offset;
 
     #ifndef EXPERIMENTAL_BAREMINIMUM
         // Wind sway effect
@@ -207,13 +201,16 @@ void main() {
 
         sway *= model_z_scale * SCALE_FACTOR;
         f_inst_mat[2] += vec4(sway, 0, 0);
-
-        f_pos.xy += sway * v_pos.z;
     #endif
 
-    m_ray_dir = (inverse(f_inst_mat) * vec4(f_pos - cam_pos.xyz, 0)).xyz;
-    // Note that translation doesn't matter when calculating direction as above
+    // Possible height offset by terrain pop and crazy curve world
     f_inst_mat[3] += vec4(offset, 0);
+    // Transform into chunk space and scale
+    f_pos = (f_inst_mat * vec4(v_pos, 1.0)).xyz;
+    // Transform info world space
+    f_pos += chunk_offs;
+
+    m_ray_dir = (inverse(f_inst_mat) * vec4(f_pos - cam_pos.xyz, 0)).xyz;
 
     f_inst_mat0 = f_inst_mat[0];
     f_inst_mat1 = f_inst_mat[1];
