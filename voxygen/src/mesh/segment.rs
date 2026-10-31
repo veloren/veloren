@@ -247,7 +247,7 @@ where
             && i16::try_from(lower_bound.z).is_ok(),
         "Sprite offsets should fit in i16",
     );
-    let size = upper_bound - lower_bound + 1;
+    let size = upper_bound - lower_bound;
     // TODO: Should this be 16, 16, 64?
     assert!(
         size.x <= 32 && size.y <= 32 && size.z <= 64,
