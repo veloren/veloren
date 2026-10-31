@@ -26,7 +26,7 @@ layout(location = 4) in vec4 inst_glow;
 layout(location = 5) in uint inst_pos_meta;
 layout(location = 6) in float inst_light;
 layout(location = 7) in float model_wind_sway; // NOTE: this only varies per model
-layout(location = 8) in float model_z_scale; // NOTE: this only varies per model
+layout(location = 8) in float model_z_scale; // TODO: this is unused
 layout(location = 9) in uvec4 model_vox; // NOTE: this could fit in less bits
 
 layout(set = 0, binding = 15) restrict readonly buffer sprite_verts {
@@ -118,9 +118,16 @@ void main() {
 
     v_pos *= vec3(model_vox.xyz);
 
+    const float EXTRA_NEG_Z = 32768.0;
+    vec3 rel_pos = vec3(
+        float(inst_pos_meta & 0x3Fu),
+        float((inst_pos_meta >> 6) & 0x3Fu),
+        float((inst_pos_meta >> 12) & 0xFFFFu) - EXTRA_NEG_Z
+    ) + vec3(0.5, 0.5, 0.0);
+
     // Position of the sprite block in the chunk
     // Used for highlighting the selected sprite, and for opening doors
-    vec3 sprite_pos = (inst_mat * vec4(model_vox.xy / 2.0, 0, 1)).xyz + chunk_offs;
+    vec3 sprite_pos = (inst_mat * vec4(model_vox.xy / 2.0, 0, 1)).xyz + rel_pos + chunk_offs;
 
     #ifdef EXPERIMENTAL_DISCARDTRANSPARENCY
     #else
@@ -183,28 +190,30 @@ void main() {
 
     #ifndef EXPERIMENTAL_BAREMINIMUM
         // Wind sway effect
-        vec2 center = sprite_pos.xy;
+        vec2 center = sprite_pos.xy - chunk_offs.xy; // TODO: Zestererrrr fix this
         vec2 sway = (wind_vel * 0.35 + vec2(
             wind_wave(center.y * 0.1, 0.9, wind_vel.x, wind_vel.y),
             wind_wave(center.x * 0.1, 1.1, wind_vel.y, wind_vel.x)
         )) * model_wind_sway;
 
         if (model_wind_sway > 0.0) {
-            vec4 min_entity = nearest_entity(vec3(center, sprite_pos.z), 0.0);
+            vec4 min_entity = nearest_entity(sprite_pos, 0.0);
 
             const float PUSH_FACTOR = 5;
 
             float push_dist = max(1.0 - min_entity.w, 0.0);
 
-            sway += normalize(center - min_entity.xy) * PUSH_FACTOR * push_dist;
+            sway += normalize(sprite_pos.xy - min_entity.xy) * PUSH_FACTOR * push_dist;
         }
 
-        sway *= model_z_scale * SCALE_FACTOR;
-        f_inst_mat[2] += vec4(sway, 0, 0);
+        sway *= SCALE_FACTOR * 11;
+        mat4 sway_mat = mat4(1);
+        sway_mat[2] += vec4(sway, 0, 0);
+        f_inst_mat = sway_mat * f_inst_mat;
     #endif
 
     // Possible height offset by terrain pop and crazy curve world
-    f_inst_mat[3] += vec4(offset, 0);
+    f_inst_mat[3] += vec4(rel_pos + offset, 0);
     // Transform into chunk space and scale
     f_pos = (f_inst_mat * vec4(v_pos, 1.0)).xyz;
     // Transform info world space

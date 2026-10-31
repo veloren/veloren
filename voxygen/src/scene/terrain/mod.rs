@@ -219,10 +219,7 @@ pub(super) fn get_sprite_instances<'a, I: 'a>(
                 // Offset
                 .translated_3d(model_data.offset)
                 .scaled_3d(SPRITE_SCALE * mirror)
-                .rotated_z(rot)
-                .translated_3d(
-                    rel_pos + Vec3::new(0.5, 0.5, 0.0)
-                );
+                .rotated_z(rot);
             // Add an instance for the sprite model
             let instance = SpriteInstance::new(
                 mat,
