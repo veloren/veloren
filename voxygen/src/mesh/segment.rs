@@ -250,9 +250,9 @@ where
     let size = upper_bound - lower_bound;
     // TODO: Should this be 16, 16, 64?
     assert!(
-        size.x <= 32 && size.y <= 32 && size.z <= 64,
-        "Sprite size out of bounds: {:?} ≤ (31, 31, 63)",
-        size - 1
+        size.x <= 63 && size.y <= 63 && size.z <= 255,
+        "Sprite size out of bounds: {:?} ≤ (63, 63, 255)",
+        size
     );
 
     // For every cell in the model, if it isn't in the palette, push the cell into

@@ -505,7 +505,9 @@ impl SpriteRenderContext {
                 } else {
                     0.0.into()
                 };
-                let max_model_size = Vec3::new(31.0, 31.0, 63.0);
+                // Costs 3 bytes to store and leaves 4 free bits
+                // TODO: increase to (64, 64, 256) by ensuring it won't be not zero
+                let max_model_size = Vec3::new(63, 63, 255).as_();
                 let model_scale = max_model_size.map2(model_size, |max_sz: f32, cur_sz| {
                     max_sz / max_sz.max(cur_sz)
                 });
@@ -515,8 +517,8 @@ impl SpriteRenderContext {
                         * if lod_scale_orig == 1.0 {
                             Vec3::broadcast(1.0)
                         } else {
-                            lod_axes * lod_scale_orig
-                                + lod_axes.map(|e| if e == 0.0 { 1.0 } else { 0.0 })
+                            // LOD axis defaults to 1 in case it's not configured
+                            lod_axes.map(|e: f32| if e == 0.0 { 1.0 } else { e * lod_scale_orig })
                         };
 
                     // Get starting texel index of this model
