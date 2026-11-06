@@ -155,12 +155,13 @@ pub struct Locals {
 
 impl Locals {
     pub fn new(
-        model_offs: Vec3<f32>,
+        offset: Vec3<f32>,
+        pos: Vec3<f32>,
         ori: Quaternion<f32>,
         atlas_offs: Vec2<u32>,
         load_time: f32,
     ) -> Self {
-        let mat = Mat4::from(ori).translated_3d(model_offs);
+        let mat = Mat4::from(ori).translated_3d(pos) * Mat4::translation_3d(offset);
         Self {
             model_mat: mat.into_col_array(),
             load_time,

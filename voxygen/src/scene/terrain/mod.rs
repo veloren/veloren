@@ -156,8 +156,8 @@ struct MeshWorkerResponse {
 pub(super) fn get_sprite_instances<'a, I: 'a>(
     lod_levels: &'a mut [I; SPRITE_LOD_LEVELS],
     set_instance: impl Fn(&mut I, SpriteInstance, Vec3<i32>),
-    blocks: impl Iterator<Item = (Vec3<f32>, Block)>,
-    mut to_wpos: impl FnMut(Vec3<f32>) -> Vec3<i32>,
+    blocks: impl Iterator<Item = (Vec3<i32>, Block)>,
+    mut to_wpos: impl FnMut(Vec3<i32>) -> Vec3<i32>,
     mut light_map: impl FnMut(Vec3<i32>) -> f32,
     mut glow_normal_at_wpos: impl FnMut(Vec3<i32>) -> (Vec3<f32>, f32),
     sprite_data: &HashMap<SpriteKind, FilteredSpriteData>,
@@ -224,7 +224,6 @@ pub(super) fn get_sprite_instances<'a, I: 'a>(
             let instance = SpriteInstance::new(
                 mat,
                 data.wind_sway,
-                model_data.scale.z,
                 (model_data.vox_size, model_data.vox_index),
                 rel_pos.as_(),
                 light,
@@ -303,9 +302,7 @@ fn mesh_worker(
         let mesh = mesh.as_ref().unwrap();
         (&*mesh.light_map, &mesh.glow_map)
     };
-    let to_wpos = |rel_pos: Vec3<f32>| {
-        Vec3::from(pos * TerrainChunk::RECT_SIZE.map(|e: u32| e as i32)) + rel_pos.as_()
-    };
+    let to_wpos = |rel_pos: Vec3<i32>| Vec3::from(pos * TerrainChunk::RECT_SIZE.as_()) + rel_pos;
     MeshWorkerResponse {
         pos,
         // Extract sprite locations from volume
@@ -339,8 +336,7 @@ fn mesh_worker(
                 (0..TerrainChunk::RECT_SIZE.x as i32)
                     .flat_map(|x| {
                         (0..TerrainChunk::RECT_SIZE.y as i32).flat_map(move |y| {
-                            (z_bounds.0 as i32..z_bounds.1 as i32)
-                                .map(move |z| Vec3::new(x, y, z).as_())
+                            (z_bounds.0 as i32..z_bounds.1 as i32).map(move |z| Vec3::new(x, y, z))
                         })
                     })
                     .filter_map(|rel_pos| Some((rel_pos, *volume.get(to_wpos(rel_pos)).ok()?))),
@@ -1244,6 +1240,7 @@ impl<V: RectRasterableVol> Terrain<V> {
                             glow_map: mesh.glow_map,
                             sprite_instances,
                             locals: renderer.create_terrain_bound_locals(&[TerrainLocals::new(
+                                Vec3::zero(),
                                 Vec3::from(
                                     response.pos.map2(VolGrid2d::<V>::chunk_size(), |e, sz| {
                                         e as f32 * sz as f32

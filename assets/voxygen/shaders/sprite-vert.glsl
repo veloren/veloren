@@ -23,10 +23,10 @@ layout(location = 2) in vec4 inst_mat2;
 layout(location = 3) in vec4 inst_mat3;
 layout(location = 4) in vec4 inst_glow;
 // TODO: is there a better way to pack the various vertex attributes?
-layout(location = 5) in uint inst_pos_meta;
-layout(location = 6) in float inst_light;
-layout(location = 7) in float model_wind_sway; // NOTE: this only varies per model
-layout(location = 8) in float model_z_scale; // TODO: this is unused
+layout(location = 5) in uint inst_pos;
+layout(location = 6) in uint inst_meta;
+layout(location = 7) in float inst_light;
+layout(location = 8) in float model_wind_sway; // NOTE: this only varies per model
 layout(location = 9) in uvec4 model_vox; // NOTE: this could fit in less bits
 
 layout(set = 0, binding = 15) restrict readonly buffer sprite_verts {
@@ -86,7 +86,8 @@ void main() {
     inst_mat[2] = inst_mat2;
     inst_mat[3] = inst_mat3;
 
-    inst_mat = model_mat * inst_mat;
+    // Below is how the transforms work, we will get to the final matrix step by step
+    // M_inst = T(-focus_off) * T(terrain_pop + curve_world) * M_model * T(rel_pos) * M_sway * M_inst * R_door
     mat4 f_inst_mat = inst_mat;
 
     // Worldpos of the chunk that this sprite is in
@@ -97,7 +98,7 @@ void main() {
 
     uint vert_page_index = uint(gl_VertexIndex);
 
-    if ((inst_pos_meta & (1 << 29)) != 0) {
+    if ((inst_meta & (1 << 29)) != 0) {
         // Change winding order by mirroring the vertices on the quad.
         // By flipping bottom bit to map 0,1,2,3 to 1,0,3,2
         vert_page_index = vert_page_index ^ 1;
@@ -120,14 +121,17 @@ void main() {
 
     const float EXTRA_NEG_Z = 32768.0;
     vec3 rel_pos = vec3(
-        float(inst_pos_meta & 0x3Fu),
-        float((inst_pos_meta >> 6) & 0x3Fu),
-        float((inst_pos_meta >> 12) & 0xFFFFu) - EXTRA_NEG_Z
+        float(inst_pos & 0x00FFu),
+        float((inst_pos >> 8) & 0x00FFu),
+        float((inst_pos >> 16) & 0xFFFFu) - EXTRA_NEG_Z
     ) + vec3(0.5, 0.5, 0.0);
 
     // Position of the sprite block in the chunk
-    // Used for highlighting the selected sprite, and for opening doors
-    vec3 sprite_pos = (inst_mat * vec4(model_vox.xy / 2.0, 0, 1)).xyz + rel_pos + chunk_offs;
+    // Used for highlighting the selected sprite, opening doors,
+    // and experimental curve world effect
+    // T(-focus_off) * M_model * T(rel_pos) * M_inst
+    vec3 sprite_pos = (f_inst_mat * vec4(model_vox.xy / 2.0, 0, 1)).xyz + rel_pos;
+    sprite_pos = (model_mat * vec4(sprite_pos, 1)).xyz + chunk_offs;
 
     #ifdef EXPERIMENTAL_DISCARDTRANSPARENCY
     #else
@@ -145,14 +149,14 @@ void main() {
     f_norm_idx = index;
 
     #ifndef EXPERIMENTAL_BAREMINIMUM
-        if ((inst_pos_meta & (1 << 28)) != 0) {
+        if ((inst_meta & (1 << 28)) != 0) {
             const float MIN_OPEN_DIST = 0.2;
             const float MAX_OPEN_DIST = 1.5;
             float min_entity_dist = nearest_entity(sprite_pos, 1.0).w;
 
             if (min_entity_dist < MAX_OPEN_DIST) {
                 // Make sure doors on the same axis rotate the same way.
-                float flip = -sign(dot((inst_mat * vec4(0.0, 1.0, 0.0, 0.0)).xy, vec2(1.0)));
+                float flip = -sign(dot(inst_mat[1].xy, vec2(1.0)));
                 float theta = mix(PI/2.0, 0, pow(max(0.0, min_entity_dist - MIN_OPEN_DIST) / (MAX_OPEN_DIST - MIN_OPEN_DIST), 1.0));
                 float costheta = cos(flip * theta);
                 float sintheta = sin(flip * theta);
@@ -162,6 +166,8 @@ void main() {
                     vec3(0, 0, 1)
                 );
 
+                // Applying the rotation before any other transforms
+                // with a manual origin offset is the cleanest approach right now
                 vec3 delta = vec3(1, 6.0, 0);
                 mat4 rot_z_off = mat4(
                     vec4(rot_z[0], 0),
@@ -169,7 +175,7 @@ void main() {
                     vec4(rot_z[2], 0),
                     vec4(delta - rot_z * delta, 1)
                 );
-                // Apply to the model space
+                // M_inst = M_inst * R_door
                 f_inst_mat *= rot_z_off;
             }
         }
@@ -190,7 +196,7 @@ void main() {
 
     #ifndef EXPERIMENTAL_BAREMINIMUM
         // Wind sway effect
-        vec2 center = sprite_pos.xy - chunk_offs.xy; // TODO: Zestererrrr fix this
+        vec2 center = sprite_pos.xy - chunk_offs.xy;
         vec2 sway = (wind_vel * 0.35 + vec2(
             wind_wave(center.y * 0.1, 0.9, wind_vel.x, wind_vel.y),
             wind_wave(center.x * 0.1, 1.1, wind_vel.y, wind_vel.x)
@@ -209,15 +215,21 @@ void main() {
         sway *= SCALE_FACTOR * 11;
         mat4 sway_mat = mat4(1);
         sway_mat[2] += vec4(sway, 0, 0);
+        // M_inst = M_sway * M_inst * R_door
         f_inst_mat = sway_mat * f_inst_mat;
     #endif
 
+
+    // M_inst = T(rel_pos) * M_sway * M_inst * R_door
+    f_inst_mat[3] += vec4(rel_pos, 0);
+    // Convert to model space (chunk, airship)
+    // M_inst = M_model * T(rel_pos) * M_sway * M_inst * R_door
+    f_inst_mat = model_mat * f_inst_mat;
     // Possible height offset by terrain pop and crazy curve world
-    f_inst_mat[3] += vec4(rel_pos + offset, 0);
-    // Transform into chunk space and scale
+    // M_inst = T(-focus_off) * T(terrain_pop + curve_world) * M_model * T(rel_pos) * M_sway * M_inst * R_door
+    f_inst_mat[3] += vec4(offset + chunk_offs, 0);
+
     f_pos = (f_inst_mat * vec4(v_pos, 1.0)).xyz;
-    // Transform info world space
-    f_pos += chunk_offs;
 
     m_ray_dir = (inverse(f_inst_mat) * vec4(f_pos - cam_pos.xyz, 0)).xyz;
 
