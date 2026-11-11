@@ -234,6 +234,7 @@ impl SpritePipeline {
         device: &wgpu::Device,
         vs_module: &wgpu::ShaderModule,
         fs_module: &wgpu::ShaderModule,
+        vs_far_module: &wgpu::ShaderModule,
         fs_far_module: &wgpu::ShaderModule,
         global_layout: &GlobalsLayouts,
         layout: &SpriteLayout,
@@ -338,6 +339,7 @@ impl SpritePipeline {
 
         let pipeline = device.create_render_pipeline(&descriptor);
         descriptor.primitive.cull_mode = Some(wgpu::Face::Back);
+        descriptor.vertex.module = vs_far_module;
         descriptor.fragment.as_mut().unwrap().module = fs_far_module;
         let pipeline_far = device.create_render_pipeline(&descriptor);
 

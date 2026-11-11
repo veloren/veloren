@@ -17,6 +17,8 @@
 #include <sky.glsl>
 #include <light.glsl>
 
+#include_defs
+
 layout(location = 0) in vec4 inst_mat0;
 layout(location = 1) in vec4 inst_mat1;
 layout(location = 2) in vec4 inst_mat2;
@@ -51,7 +53,7 @@ layout(location = 6) out vec3 m_pos;
 #ifdef EXPERIMENTAL_DISCARDTRANSPARENCY
 layout(location = 7) flat out uint f_inst_idx;
 #endif
-layout(location = 8) flat out vec3 m_cam_pos;
+layout(location = 8) out vec3 m_ray_origin;
 layout(location = 9) out vec3 m_ray_dir;
 layout(location = 10) flat out vec4 f_inst_mat0;
 layout(location = 11) flat out vec4 f_inst_mat1;
@@ -77,6 +79,10 @@ vec4 nearest_entity(in vec3 sprite_pos, const float entity_radius_factor) {
     }
     closest.w = sqrt(max(closest.w, 0));
     return closest;
+}
+
+bool within(vec3 x, vec3 min, vec3 max) {
+    return all(min <= x) && all(x < max);
 }
 
 void main() {
@@ -146,8 +152,9 @@ void main() {
 
     m_pos = v_pos;
 
-    uint index = v_pos_norm >> 3 & 0x7u;
-    f_norm_idx = index;
+    uint axis = (v_pos_norm >> 3) & 0x3u;
+    bool is_pos = ((v_pos_norm >> 5) & 0x1u) == 1;
+    f_norm_idx = axis;
 
     #ifndef EXPERIMENTAL_BAREMINIMUM
         if ((inst_meta & (1 << 28)) != 0) {
@@ -233,8 +240,22 @@ void main() {
     f_pos = (f_inst_mat * vec4(v_pos, 1.0)).xyz;
 
     mat4 inv = inverse(f_inst_mat);
-    m_cam_pos = (inv * vec4(cam_pos.xyz, 1)).xyz;
+    vec3 m_cam_pos = (inv * vec4(cam_pos.xyz, 1)).xyz;
     m_ray_dir = (inv * vec4(f_pos, 1)).xyz - m_cam_pos;
+    m_ray_origin = m_pos;
+
+    #ifdef WRITE_DEPTH
+        // Back face cull is disabled for near pipeline, so we need some extra check here
+        if ((m_ray_dir[axis] > 0) == is_pos) {
+            // back face
+            if (!within(m_cam_pos, vec3(0), model_vox.xyz)) {
+                // discard if camera outside volume (seeing front face)
+                gl_Position = vec4(0);
+                return;
+            }
+            m_ray_origin = m_cam_pos;
+        }
+    #endif
 
     f_inst_mat0 = f_inst_mat[0];
     f_inst_mat1 = f_inst_mat[1];
@@ -253,4 +274,8 @@ void main() {
     gl_Position =
         all_mat *
         vec4(f_pos, 1);
+
+    #ifdef WRITE_DEPTH
+        gl_Position.z = gl_Position.w;
+    #endif
 }
