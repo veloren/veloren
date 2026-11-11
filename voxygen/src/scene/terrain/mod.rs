@@ -539,7 +539,7 @@ impl SpriteRenderContext {
                     SpriteModelData {
                         vox_size,
                         vox_index: start_tex_index as u32,
-                        scale: size.as_() / model_size,
+                        scale: model_size / size.as_(),
                         offset,
                     }
                 });
