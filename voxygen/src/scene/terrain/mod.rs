@@ -514,7 +514,7 @@ impl SpriteRenderContext {
                         * if lod_scale_orig == 1.0 {
                             Vec3::broadcast(1.0)
                         } else {
-                            // LOD axis defaults to 1 in case it's not configured
+                            // LOD is disabled when LOD axis is 0
                             lod_axes.map(|e: f32| if e == 0.0 { 1.0 } else { e * lod_scale_orig })
                         };
 
