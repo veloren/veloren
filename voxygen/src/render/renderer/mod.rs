@@ -296,23 +296,24 @@ impl Renderer {
         );
         let graphics_backend = info.backend;
 
-        let desired_limits = wgpu::Limits {
+        let required_limits = wgpu::Limits {
             max_texture_dimension_1d: 0,
             max_texture_dimension_2d: supported_limits.max_texture_dimension_2d.min(8192),
             max_texture_dimension_3d: 0,
             max_push_constant_size: 64,
             ..Default::default()
         };
-        // Older GPUs (and old OpenGL drivers) can report limits below wgpu's defaults.
-        // Requesting more than the adapter supports makes device creation fail outright,
-        // so clamp every limit to what the adapter actually offers and carry on.
-        let required_limits = desired_limits.clone().or_worse_values_from(&supported_limits);
-        if required_limits != desired_limits {
-            warn!(
-                "This graphics adapter reports limits below what Veloren asks for; continuing \
-                 with reduced limits, some rendering features may not work correctly"
-            );
-        }
+        // Older GPUs (and old OpenGL drivers) can report limits below wgpu's defaults,
+        // which makes device creation fail outright. If that happens, retry asking for
+        // exactly what the adapter reports instead (apart from the dimensions we
+        // deliberately don't need).
+        let fallback_limits = wgpu::Limits {
+            max_texture_dimension_1d: 0,
+            max_texture_dimension_2d: supported_limits.max_texture_dimension_2d.min(8192),
+            max_texture_dimension_3d: 0,
+            max_push_constant_size: supported_limits.max_push_constant_size.min(64),
+            ..supported_limits.clone()
+        };
 
         #[cfg(any())] // Add this back when tracing is added back to `wgpu`
         let trace = if let Some(v) = std::env::var_os("WGPU_TRACE_DIR") {
@@ -342,11 +343,7 @@ impl Renderer {
             wgpu::Trace::Off
         };
 
-        let (device, queue) =
-            runtime.block_on(adapter.request_device(&wgpu::DeviceDescriptor {
-                // TODO
-                label: None,
-                required_features: wgpu::Features::PUSH_CONSTANTS
+        let required_features = wgpu::Features::PUSH_CONSTANTS
                     // Not available on some older GPUs / drivers (e.g. OpenGL without
                     // depth clamp or border clamp), so only enable them when present and
                     // fall back where they are used.
@@ -360,12 +357,30 @@ impl Renderer {
                     } else {
                         wgpu::Features::empty()
                     }
-                    | (adapter.features() & wgpu_profiler::GpuProfiler::ALL_WGPU_TIMER_FEATURES),
+                    | (adapter.features() & wgpu_profiler::GpuProfiler::ALL_WGPU_TIMER_FEATURES);
+
+        let request_device = |required_limits: wgpu::Limits| {
+            runtime.block_on(adapter.request_device(&wgpu::DeviceDescriptor {
+                // TODO
+                label: None,
+                required_features,
                 required_limits,
                 experimental_features: wgpu::ExperimentalFeatures::disabled(),
                 memory_hints: wgpu::MemoryHints::Performance,
                 trace: wgpu::Trace::Off,
-            }))?;
+            }))
+        };
+        let (device, queue) = match request_device(required_limits) {
+            Ok(device_and_queue) => device_and_queue,
+            Err(err) => {
+                warn!(
+                    ?err,
+                    "Could not create a device with the usual limits; retrying with the limits \
+                     this adapter reports (some rendering features may not work correctly)"
+                );
+                request_device(fallback_limits)?
+            },
+        };
 
         // Turn off render modes this device can't do correctly (e.g. shadow maps
         // without depth clamping).
