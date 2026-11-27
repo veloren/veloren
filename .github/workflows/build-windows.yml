@@ -1,0 +1,62 @@
+name: Build Windows x86_64 (voxygen)
+
+# Builds veloren-voxygen for 64-bit Windows (MSVC) so it doesn't have to be
+# built locally. Run it from the Actions tab (workflow_dispatch) or by pushing
+# to the branch below.
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - opengl-sync-pipelines
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 120
+    env:
+      # Same as the official Windows builds: keep `userdata` next to the exe.
+      VELOREN_USERDATA_STRATEGY: executable
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          lfs: true
+
+      - name: Install the Rust toolchain pinned by the repo
+        shell: bash
+        run: |
+          toolchain="$(tr -d '[:space:]' < rust-toolchain)"
+          rustup toolchain install "$toolchain" --profile minimal
+          rustup default "$toolchain"
+          rustc --version
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Build voxygen
+        shell: bash
+        run: >
+          cargo build --release --bin veloren-voxygen
+          --no-default-features
+          --features default-publish,shaderc-from-source
+
+      - name: Collect files
+        shell: bash
+        run: |
+          mkdir -p dist/exe dist/assets
+          cp target/release/veloren-voxygen.exe LICENSE dist/exe/
+          cp -r assets dist/assets/
+
+      - name: Upload voxygen executable
+        uses: actions/upload-artifact@v4
+        with:
+          name: veloren-voxygen-windows-x86_64
+          path: dist/exe
+          retention-days: 3
+
+      # Only needed if the assets in an existing nightly don't match this commit.
+      - name: Upload assets
+        uses: actions/upload-artifact@v4
+        with:
+          name: veloren-assets
+          path: dist/assets
+          retention-days: 3
