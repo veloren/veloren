@@ -39,6 +39,19 @@ jobs:
           --no-default-features
           --features default-publish,shaderc-from-source
 
+      # On failure, re-run the (cached, so fast) build in short message format and
+      # surface each error as an annotation so it is visible without opening the log.
+      - name: Report compiler errors
+        if: failure()
+        shell: bash
+        run: |
+          cargo build --release --bin veloren-voxygen \
+            --no-default-features --features default-publish,shaderc-from-source \
+            --message-format short 2>&1 \
+            | grep -E "error" | head -20 \
+            | while IFS= read -r line; do echo "::error::${line}"; done
+          true
+
       - name: Collect files
         shell: bash
         run: |
