@@ -116,7 +116,9 @@ impl ShadowFigurePipeline {
                 strip_index_format: None,
                 front_face: wgpu::FrontFace::Ccw,
                 cull_mode: Some(wgpu::Face::Front),
-                unclipped_depth: true,
+                unclipped_depth: device
+                    .features()
+                    .contains(wgpu::Features::DEPTH_CLIP_CONTROL),
                 polygon_mode: wgpu::PolygonMode::Fill,
                 conservative: false,
             },
@@ -187,7 +189,9 @@ impl ShadowPipeline {
                 strip_index_format: None,
                 front_face: wgpu::FrontFace::Ccw,
                 cull_mode: Some(wgpu::Face::Front),
-                unclipped_depth: true,
+                unclipped_depth: device
+                    .features()
+                    .contains(wgpu::Features::DEPTH_CLIP_CONTROL),
                 polygon_mode: wgpu::PolygonMode::Fill,
                 conservative: false,
             },
@@ -331,7 +335,9 @@ impl ShadowDebugPipeline {
                 strip_index_format: None,
                 front_face: wgpu::FrontFace::Ccw,
                 cull_mode: Some(wgpu::Face::Front),
-                unclipped_depth: true,
+                unclipped_depth: device
+                    .features()
+                    .contains(wgpu::Features::DEPTH_CLIP_CONTROL),
                 polygon_mode: wgpu::PolygonMode::Fill,
                 conservative: false,
             },

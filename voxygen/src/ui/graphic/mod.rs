@@ -800,14 +800,16 @@ fn create_image(
     texture_parameters: TextureParameters,
     premultiply_on_gpu: bool,
 ) -> (Arc<Texture>, UiTextureBindGroup, UiUploadBatchId) {
+    // TODO: either use the desktop only border color or just emulate this
+    //.map(|c| c.into_array().into()),
+    // Falls back to clamping to the edge on devices without border clamping.
+    let border_mode = texture_parameters
+        .border_color
+        .map(|_| renderer.clamp_to_border_mode());
     let (tex, bind) = create_image_texture(
         renderer,
         texture_parameters.size.map(u32::from),
-        texture_parameters
-            .border_color
-            // TODO: either use the desktop only border color or just emulate this
-            //.map(|c| c.into_array().into()),
-            .map(|_| wgpu::AddressMode::ClampToBorder),
+        border_mode,
     );
     let mut upload_batch = UiUploadBatchId::default();
     let aabr = Aabr {

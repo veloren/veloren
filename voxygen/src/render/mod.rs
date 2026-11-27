@@ -479,6 +479,22 @@ pub struct PipelineModes {
 }
 
 impl PipelineModes {
+    /// Downgrade modes that the current device can't render correctly.
+    ///
+    /// Directional shadow maps rely on unclipped depth (depth clamping) so
+    /// that casters outside the light's near/far planes still cast shadows.
+    /// Without it (some older GPUs / OpenGL drivers) fall back to cheap shadows
+    /// instead of rendering broken shadow maps.
+    pub fn remove_unsupported_by_device(&mut self, features: wgpu::Features) {
+        if !features.contains(wgpu::Features::DEPTH_CLIP_CONTROL) && self.shadow.is_map() {
+            warn!(
+                "This device does not support depth clamping; shadow maps are unavailable, \
+                 using cheap shadows instead"
+            );
+            self.shadow = ShadowMode::Cheap;
+        }
+    }
+
     pub fn remove_unsupported(&mut self) {
         // Only enable experimental shaders that are supported by the game's current
         // state

@@ -155,15 +155,19 @@ impl LodData {
                 view_formats: &[],
             };
 
+            // Falls back to clamping to the edge on devices without border clamping.
+            let border_mode = renderer.clamp_to_border_mode();
             let sampler_info = wgpu::SamplerDescriptor {
                 label: None,
-                address_mode_u: wgpu::AddressMode::ClampToBorder,
-                address_mode_v: wgpu::AddressMode::ClampToBorder,
-                address_mode_w: wgpu::AddressMode::ClampToBorder,
+                address_mode_u: border_mode,
+                address_mode_v: border_mode,
+                address_mode_w: border_mode,
                 mag_filter: wgpu::FilterMode::Linear,
                 min_filter: wgpu::FilterMode::Linear,
                 mipmap_filter: wgpu::FilterMode::Nearest,
-                border_color: Some(wgpu::SamplerBorderColor::TransparentBlack),
+                border_color: renderer
+                    .supports_border_clamp()
+                    .then_some(wgpu::SamplerBorderColor::TransparentBlack),
                 ..Default::default()
             };
 
