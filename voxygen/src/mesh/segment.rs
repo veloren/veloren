@@ -360,15 +360,13 @@ where
 
             // Yes, I love iterators. But still, it's wasteful to allocate so many
             // vecs, maybe we'll rewrite this later
-            let flat_ao = iter_xyz(0.into(), size).map(move |coord| {
+            iter_xyz(0.into(), size).map(move |coord| {
                 // We pack the 8 opacity values of the 8 cell verts into one byte
-                let bitmap = iter_offsets()
+                iter_offsets()
                     .map(|offset| flat_ao_verts[get_index(coord + offset, ao_size)])
                     .fold(0, |bits, b| bits << 1 | b as u8)
-                    .reverse_bits();
-                bitmap
-            });
-            flat_ao
+                    .reverse_bits()
+            })
         };
 
         let make_cell_col = |cell: Cell| {
