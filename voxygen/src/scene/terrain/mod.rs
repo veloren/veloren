@@ -2,7 +2,7 @@ mod sprite;
 mod watcher;
 
 pub use self::watcher::{BlocksOfInterest, FireplaceType, Interaction};
-use egui::emath::Float;
+use ordered_float::OrderedFloat;
 use sprite::{FilteredSpriteData, SpriteData, SpriteModelData, SpriteSpec};
 
 use crate::{
@@ -1683,7 +1683,7 @@ impl<V: RectRasterableVol> Terrain<V> {
             .take(self.chunks.len())
             .filter(|(_, _, c)| c.visible.is_visible())
             .collect();
-        chunks.sort_by_cached_key(|(_, pos, _)| get_depth(pos.as_()).ord());
+        chunks.sort_by_cached_key(|(_, pos, _)| OrderedFloat(get_depth(pos.as_())));
 
         let chunk_size = V::RECT_SIZE.map(|e| e as f32);
 
