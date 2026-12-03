@@ -35,7 +35,7 @@
 # Build templates for Windows, macOS and Linux.
 # Windows.
 .build-windows-x86_64:
-  image: registry.gitlab.com/veloren/veloren-docker-ci/cache/release-windows-x86_64:${CACHE_IMAGE_TAG}
+  image: registry.gitlab.com/veloren/ci-tools/cache/release-windows-x86_64:${CACHE_IMAGE_TAG}
   script:
     - ln -s /dockercache/target target;
     - cat ./.gitlab/scripts/windows-x86_64.sh;
@@ -133,7 +133,7 @@
 
 # Linux.
 .build-linux-x86_64:
-  image: registry.gitlab.com/veloren/veloren-docker-ci/cache/release-linux-x86_64:${CACHE_IMAGE_TAG}
+  image: registry.gitlab.com/veloren/ci-tools/cache/release-linux-x86_64:${CACHE_IMAGE_TAG}
   script:
     - ln -s /dockercache/target target;
     - cat ./.gitlab/scripts/linux-x86_64.sh;
@@ -153,7 +153,7 @@
     expire_in: 1 week
 
 .build-linux-aarch64:
-  image: registry.gitlab.com/veloren/veloren-docker-ci/cache/release-linux-aarch64:${CACHE_IMAGE_TAG}
+  image: registry.gitlab.com/veloren/ci-tools/cache/release-linux-aarch64:${CACHE_IMAGE_TAG}
   script:
     - ln -s /dockercache/target target;
     - cat ./.gitlab/scripts/linux-aarch64.sh;
