@@ -1,7 +1,7 @@
 code-quality:
   extends: .run-on-code-changes
   stage: check
-  image: registry.gitlab.com/veloren/veloren-docker-ci/cache/quality:${CACHE_IMAGE_TAG}
+  image: registry.gitlab.com/veloren/ci-tools/cache/quality:${CACHE_IMAGE_TAG}
   tags: ["veloren/veloren", "check"]
   variables:
     # Disables shallow cloning - full history of the source branch is needed
@@ -21,7 +21,7 @@ code-quality:
 security:
   extends: .run-on-code-changes
   stage: check
-  image: registry.gitlab.com/veloren/veloren-docker-ci/cache/quality:${CACHE_IMAGE_TAG}
+  image: registry.gitlab.com/veloren/ci-tools/cache/quality:${CACHE_IMAGE_TAG}
   tags: ["veloren/veloren", "check"]
   allow_failure: true
   script:
