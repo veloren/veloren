@@ -6866,34 +6866,30 @@ impl FigureMgr {
                         _ => common_state::plugin::module::CharacterState::Idle,
                     };
 
-                    if let Some(bodyobj) = data.plugins.create_body("lizard") {
-                        let dep = common_state::plugin::module::Dependency {
-                            velocity: state.avg_vel.into_tuple(),
-                            ori: ori.into_vec4().into_tuple(),
-                            last_ori: state.last_ori.into_vec4().into_tuple(),
-                            global_time: time,
-                            avg_vel: rel_avg_vel.into_tuple(),
-                            state: char_state,
-                        };
+                    let dep = common_state::plugin::module::Dependency {
+                        velocity: state.avg_vel.into_tuple(),
+                        ori: ori.into_vec4().into_tuple(),
+                        last_ori: state.last_ori.into_vec4().into_tuple(),
+                        global_time: time,
+                        avg_vel: rel_avg_vel.into_tuple(),
+                        state: char_state,
+                    };
 
-                        if let Some(target_bones) =
-                            data.plugins.update_skeleton(&bodyobj, &dep, time)
-                        {
-                            state.skeleton = Lerp::lerp(
-                                &state.skeleton,
-                                &PluginSkeleton::from_module(target_bones),
-                                dt_lerp,
-                            );
-                            state.update(
-                                renderer,
-                                trail_mgr,
-                                update_buf,
-                                &common_params,
-                                state_animation_rate,
-                                model,
-                                body,
-                            );
-                        }
+                    if let Some(target_bones) = data.plugins.skeleton(&body.id(), &dep, time) {
+                        state.skeleton = Lerp::lerp(
+                            &state.skeleton,
+                            &PluginSkeleton::from_module(target_bones),
+                            dt_lerp,
+                        );
+                        state.update(
+                            renderer,
+                            trail_mgr,
+                            update_buf,
+                            &common_params,
+                            state_animation_rate,
+                            model,
+                            body,
+                        );
                     }
                 }
                 #[cfg(not(feature = "plugins"))]

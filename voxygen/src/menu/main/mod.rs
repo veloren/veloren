@@ -278,11 +278,10 @@ impl PlayState for MainMenuState {
                     // load local plugins needed by the server
                     #[cfg(feature = "plugins")]
                     for path in client.take_local_plugins().drain(..) {
-                        if let Err(e) = client
-                            .state_mut()
-                            .ecs_mut()
+                        let ecs = client.state().ecs();
+                        if let Err(e) = ecs
                             .write_resource::<PluginMgr>()
-                            .load_server_plugin(path)
+                            .load_server_plugin(path, ecs)
                         {
                             tracing::error!(?e, "load local plugin");
                         }
@@ -413,11 +412,13 @@ impl PlayState for MainMenuState {
                                 {
                                     tracing::info!("plugin data {}", data.len());
                                     if let InitState::Pipeline(client, _) = &mut self.init {
-                                        let hash = client
-                                            .state()
-                                            .ecs()
-                                            .write_resource::<PluginMgr>()
-                                            .cache_server_plugin(&global_state.config_dir, data);
+                                        let ecs = client.state().ecs();
+                                        let hash =
+                                            ecs.write_resource::<PluginMgr>().cache_server_plugin(
+                                                &global_state.config_dir,
+                                                data,
+                                                ecs,
+                                            );
                                         match hash {
                                             Ok(hash) => {
                                                 if client.plugin_received(hash) == 0 {

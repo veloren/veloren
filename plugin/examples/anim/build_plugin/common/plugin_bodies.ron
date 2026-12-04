@@ -1,4 +1,4 @@
-([
+[
     (
         id: "lizard",
         mass: 50.0,
@@ -10,4 +10,4 @@
         base_ori_rate: 3.5,
         swim_thrust: Some(100000.0),
     ),
-])
+]
