@@ -25,7 +25,7 @@ use specs::WorldExt;
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct PluginData {
     name: String,
-    modules: HashSet<PathBuf>,
+    modules: Vec<PathBuf>,
     dependencies: HashSet<String>,
 }
 
@@ -210,7 +210,7 @@ impl PluginMgr {
     }
 
     fn from_dir(path: &Path) -> Result<Self, PluginError> {
-        let plugins = fs::read_dir(path)
+        let mut files = fs::read_dir(path)
             .map_err(|e| {
                 if e.kind() == std::io::ErrorKind::NotFound {
                     PluginError::FromDirDoesNotExist
@@ -219,6 +219,11 @@ impl PluginMgr {
                 }
             })?
             .filter_map(|e| e.ok())
+            .collect::<Vec<_>>();
+        // sort alphabetically to make order deterministic
+        files.sort_by_key(|entry| entry.file_name());
+        let plugins = files
+            .into_iter()
             .map(|entry| {
                 if entry.file_type().map(|ft| ft.is_file()).unwrap_or(false)
                     && entry
@@ -240,10 +245,11 @@ impl PluginMgr {
                 }
             })
             .filter_map(Result::transpose)
-            .inspect(|p| {
-                let _ = p.as_ref().map_err(|e| error!(?e, "Failed to load plugin"));
+            .filter_map(|p| {
+                p.inspect_err(|e| error!(?e, "Failed to load plugin, skipping it"))
+                    .ok()
             })
-            .collect::<Result<Vec<_>, _>>()?;
+            .collect::<Vec<_>>();
 
         for plugin in &plugins {
             info!(
