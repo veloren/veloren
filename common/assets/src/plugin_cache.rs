@@ -1,4 +1,4 @@
-use std::{path::PathBuf, sync::RwLock};
+use std::{cell::Cell, path::PathBuf, sync::RwLock};
 
 use super::{ASSETS_PATH, Concatenate, fs::FileSystem};
 use assets_manager::{
@@ -7,6 +7,48 @@ use assets_manager::{
     hot_reloading::EventSender,
     source::{FileContent, Source, Tar},
 };
+
+thread_local! {
+    /// Ids are only looked up in the filesystem (when loading the filesystem part of a combined asset).
+    ///
+    /// This flag avoids a second filesystem only cache (which complicates future hot-reloading),
+    /// but prevents adding the first plugin's content twice
+    /// Given two plugins A and B and the content file [a] and [b], which is not present in the game's assets directory:
+    ///
+    /// CombinedSource::read returns the first of read_multiple which collects the content from the filesystem and every plugin;
+    /// CombinedCache::combine then combines these results:
+    /// 1. filesystem load, falls back to A -> [a] (prevented by this flag)
+    /// 2. concatenate A -> [a, a]
+    /// 3. concatenate B -> [a, a, b]
+    /// The correct result would be [a, b]
+    /// This problem is only visible on Vec not on maps
+    static FILESYSTEM_ONLY: Cell<bool> = const { Cell::new(false) };
+}
+
+/// Subset of `std::mem::DropGuard`.
+// TODO: replace with `std::mem::DropGuard` once the toolchain becomes 1.100+
+struct DropGuard<T, F: FnOnce(T)>(Option<(T, F)>);
+
+impl<T, F: FnOnce(T)> DropGuard<T, F> {
+    #[must_use]
+    fn new(inner: T, f: F) -> Self { Self(Some((inner, f))) }
+}
+
+impl<T, F: FnOnce(T)> Drop for DropGuard<T, F> {
+    fn drop(&mut self) {
+        if let Some((inner, f)) = self.0.take() {
+            f(inner);
+        }
+    }
+}
+
+/// execute a function with the FILESYSTEM_ONLY flag active
+fn filesystem_only<T>(f: impl FnOnce() -> T) -> T {
+    let _reset = DropGuard::new(FILESYSTEM_ONLY.replace(true), |previous| {
+        FILESYSTEM_ONLY.set(previous)
+    });
+    f()
+}
 
 struct PluginEntry {
     path: PathBuf,
@@ -80,6 +122,9 @@ impl CombinedSource {
 
 impl Source for CombinedSource {
     fn read(&self, id: &str, ext: &str) -> std::io::Result<FileContent<'_>> {
+        if FILESYSTEM_ONLY.get() {
+            return self.fs.read(id, ext);
+        }
         // We could shortcut on fs if we dont check for conflicts
         let mut entries = self.read_multiple(id, ext);
         if entries.is_empty() {
@@ -137,7 +182,7 @@ impl CombinedCache {
         cache: &AssetCache,
         mut load_from: impl FnMut(&AssetCache) -> Result<T, assets_manager::Error>,
     ) -> Result<T, assets_manager::Error> {
-        let mut result = load_from(cache);
+        let mut result = filesystem_only(|| load_from(cache));
         // Report a severe error from the filesystem asset even if later overwritten by
         // an Ok value from a plugin
         if let Err(ref fs_error) = result {
