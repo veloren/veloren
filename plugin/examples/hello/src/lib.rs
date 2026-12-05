@@ -46,6 +46,7 @@ impl bindings::exports::veloren::plugin::server_events::Guest for Component {
         command_args: Vec<String>,
         player: Uid,
     ) -> Result<Vec<String>, String> {
+        actions::player_send_message(player, &format!("Plugin is executing /{command}"));
         let entity: Result<Entity, types::Error> = Entity::find_entity(player);
         let health = entity
             .as_ref()

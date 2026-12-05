@@ -169,6 +169,13 @@ impl Plugin {
     /// Get the data of this plugin
     pub fn data_buf(&self) -> &[u8] { &self.data_buf }
 
+    pub fn take_pending_messages(&mut self) -> Vec<(common::uid::Uid, String)> {
+        self.modules
+            .iter_mut()
+            .flat_map(|module| module.take_pending_messages())
+            .collect()
+    }
+
     /// Skeleton of a body for this species
     pub fn skeleton(
         &mut self,
@@ -342,6 +349,13 @@ impl PluginMgr {
             }
         });
         result
+    }
+
+    pub fn take_pending_messages(&mut self) -> Vec<(Uid, String)> {
+        self.plugins
+            .iter_mut()
+            .flat_map(|module| module.take_pending_messages())
+            .collect()
     }
 
     pub fn skeleton(

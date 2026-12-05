@@ -190,6 +190,8 @@ struct WasiHostCtx {
     ecs: Arc<EcsAccessManager>,
     registered_commands: HashSet<String>,
     registered_bodies: HashMap<String, types::BodyIndex>,
+    /// Messages to be delivered to players (e.g. hello example)
+    pending_messages: Vec<(common::uid::Uid, String)>,
 }
 
 impl WasiView for WasiHostCtx {
@@ -212,7 +214,10 @@ impl actions::Host for WasiHostCtx {
     }
 
     fn player_send_message(&mut self, uid: actions::Uid, text: String) {
-        tracing::info!("Plugin sends message {text} to player {uid:?}");
+        match NonZeroU64::new(uid) {
+            Some(uid) => self.pending_messages.push((common::uid::Uid(uid), text)),
+            None => tracing::warn!("Plugin sends message {text} to invalid uid 0"),
+        }
     }
 
     fn register_animation(&mut self, name: String, id: types::BodyIndex) {
@@ -383,6 +388,7 @@ impl PluginModule {
             ecs: Arc::clone(&ecs),
             registered_commands: HashSet::new(),
             registered_bodies: HashMap::new(),
+            pending_messages: Vec::new(),
         };
         // the store contains all data of a wasm instance
         let mut store = Store::new(&engine, host_ctx);
@@ -486,6 +492,12 @@ impl PluginModule {
                 },
             }
         })
+    }
+
+    pub fn take_pending_messages(&mut self) -> Vec<(common::uid::Uid, String)> {
+        // unwrap: a poisoned mutex should forward the panic
+        let store = self.store.get_mut().unwrap();
+        std::mem::take(&mut store.data_mut().pending_messages)
     }
 
     pub fn skeleton(
