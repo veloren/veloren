@@ -354,7 +354,7 @@ impl PluginMgr {
     pub fn take_pending_messages(&mut self) -> Vec<(Uid, String)> {
         self.plugins
             .iter_mut()
-            .flat_map(|module| module.take_pending_messages())
+            .flat_map(|plugin| plugin.take_pending_messages())
             .collect()
     }
 
