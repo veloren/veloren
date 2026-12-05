@@ -139,7 +139,7 @@ impl Source for CombinedSource {
 
     fn read_dir(&self, id: &str, f: &mut dyn FnMut(DirEntry)) -> std::io::Result<()> {
         if FILESYSTEM_ONLY.get() {
-            return self.fs.read_dir(id, ext);
+            return self.fs.read_dir(id, f);
         }
         let mut seen = HashSet::new();
         let mut list = |entry: DirEntry| {
@@ -152,9 +152,9 @@ impl Source for CombinedSource {
                 f(entry);
             }
         };
-        let mut result = self.fs.read_dir(id, ext);
+        let mut result = self.fs.read_dir(id, &mut list);
         for plugin in self.plugin_list.read().unwrap().iter() {
-            if plugin.cache.soure().read_dir(id, &mut list).is_ok() {
+            if plugin.cache.source().read_dir(id, &mut list).is_ok() {
                 // replace previous error with success
                 result = Ok(());
             }

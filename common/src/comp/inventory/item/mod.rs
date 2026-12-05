@@ -567,7 +567,7 @@ pub struct ItemI18n {
 }
 
 impl assets::Concatenate for ItemI18n {
-    fn concatenate(self, b: Self) -> Self {
+    fn concatenate(mut self, b: Self) -> Self {
         self.map.extend(b.map);
         self.fragments.extend(b.fragments);
         self
@@ -584,7 +584,7 @@ pub enum FragmentKey {
 
 impl ItemI18n {
     pub fn new_expect() -> Self {
-        assets::MultiRon::load_expect("common.item_i18n_manifest")
+        assets::MultiRon::<Self>::load_expect("common.item_i18n_manifest")
             .read()
             .0
             .clone()
