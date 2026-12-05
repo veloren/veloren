@@ -1,3 +1,4 @@
+use hashbrown::HashSet;
 use std::{cell::Cell, path::PathBuf, sync::RwLock};
 
 use super::{ASSETS_PATH, Concatenate, fs::FileSystem};
@@ -5,7 +6,7 @@ use assets_manager::{
     Asset, AssetCache, BoxedError, Storable,
     asset::DirLoadable,
     hot_reloading::EventSender,
-    source::{FileContent, Source, Tar},
+    source::{DirEntry, FileContent, Source, Tar},
 };
 
 thread_local! {
@@ -136,16 +137,32 @@ impl Source for CombinedSource {
         }
     }
 
-    fn read_dir(
-        &self,
-        id: &str,
-        f: &mut dyn FnMut(assets_manager::source::DirEntry),
-    ) -> std::io::Result<()> {
-        // TODO: We should combine the sources, but this isn't used in veloren
-        self.fs.read_dir(id, f)
+    fn read_dir(&self, id: &str, f: &mut dyn FnMut(DirEntry)) -> std::io::Result<()> {
+        if FILESYSTEM_ONLY.get() {
+            return self.fs.read_dir(id, ext);
+        }
+        let mut seen = HashSet::new();
+        let mut list = |entry: DirEntry| {
+            let key = match entry {
+                DirEntry::File(id, ext) => (id.to_owned(), Some(ext.to_owned())),
+                DirEntry::Directory(id) => (id.to_owned(), None),
+            };
+            // only report an entry once
+            if seen.insert(key) {
+                f(entry);
+            }
+        };
+        let mut result = self.fs.read_dir(id, ext);
+        for plugin in self.plugin_list.read().unwrap().iter() {
+            if plugin.cache.soure().read_dir(id, &mut list).is_ok() {
+                // replace previous error with success
+                result = Ok(());
+            }
+        }
+        result
     }
 
-    fn exists(&self, entry: assets_manager::source::DirEntry) -> bool {
+    fn exists(&self, entry: DirEntry) -> bool {
         self.fs.exists(entry)
             || self
                 .plugin_list
