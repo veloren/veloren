@@ -275,17 +275,6 @@ impl PlayState for MainMenuState {
                                 .map_err(|error| tracing::warn!(?error, "{error}"));
                         });
                     }
-                    // load local plugins needed by the server
-                    #[cfg(feature = "plugins")]
-                    for path in client.take_local_plugins().drain(..) {
-                        let ecs = client.state().ecs();
-                        if let Err(e) = ecs
-                            .write_resource::<PluginMgr>()
-                            .load_server_plugin(path, ecs)
-                        {
-                            tracing::error!(?e, "load local plugin");
-                        }
-                    }
                     // Register voxygen components / resources
                     crate::ecs::init(client.state_mut().ecs_mut());
                     self.init =
