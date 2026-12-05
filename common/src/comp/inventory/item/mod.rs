@@ -566,6 +566,14 @@ pub struct ItemI18n {
     fragments: HashMap<FragmentKey, I18nId>,
 }
 
+impl assets::Concatenate for ItemI18n {
+    fn concatenate(self, b: Self) -> Self {
+        self.map.extend(b.map);
+        self.fragments.extend(b.fragments);
+        self
+    }
+}
+
 #[derive(Hash, Eq, PartialEq, Debug, Clone, Deserialize, Serialize)]
 pub enum FragmentKey {
     // path to ingredient
@@ -576,10 +584,10 @@ pub enum FragmentKey {
 
 impl ItemI18n {
     pub fn new_expect() -> Self {
-        Ron::load_expect("common.item_i18n_manifest")
+        assets::MultiRon::load_expect("common.item_i18n_manifest")
             .read()
+            .0
             .clone()
-            .into_inner()
     }
 
     /// Returns (name, description) in Content form.
