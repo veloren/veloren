@@ -27,19 +27,15 @@ thread_local! {
 
 /// Subset of `std::mem::DropGuard`.
 // TODO: replace with `std::mem::DropGuard` once the toolchain becomes 1.100+
-struct DropGuard<T, F: FnOnce(T)>(Option<(T, F)>);
+struct DropGuard<T: Copy, F: FnMut(T)>(T, F);
 
-impl<T, F: FnOnce(T)> DropGuard<T, F> {
+impl<T: Copy, F: FnMut(T)> DropGuard<T, F> {
     #[must_use]
-    fn new(inner: T, f: F) -> Self { Self(Some((inner, f))) }
+    fn new(inner: T, f: F) -> Self { Self(inner, f) }
 }
 
-impl<T, F: FnOnce(T)> Drop for DropGuard<T, F> {
-    fn drop(&mut self) {
-        if let Some((inner, f)) = self.0.take() {
-            f(inner);
-        }
-    }
+impl<T: Copy, F: FnMut(T)> Drop for DropGuard<T, F> {
+    fn drop(&mut self) { (self.1)(self.0) }
 }
 
 /// execute a function with the FILESYSTEM_ONLY flag active
