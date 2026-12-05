@@ -1409,11 +1409,18 @@ impl Server {
                     );
                     return;
                 };
-                let event_result = plugin_manager.command_event(&ecs_world, &name, args.as_slice(), uid);
+                let event_result =
+                    plugin_manager.command_event(&ecs_world, &name, args.as_slice(), uid);
                 // deliver messages from command to players
                 for (player, text) in plugin_manager.take_pending_messages() {
                     if let Some(player) = ecs_world.id_maps.uid_entity(player) {
-                        self.notify_client(player, ServerGeneral::server_msg(comp::ChatType::CommandInfo, common::comp::Content::Plain(text)));
+                        self.notify_client(
+                            player,
+                            ServerGeneral::server_msg(
+                                comp::ChatType::CommandInfo,
+                                common::comp::Content::Plain(text),
+                            ),
+                        );
                     }
                 }
                 match event_result {
