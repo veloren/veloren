@@ -15,8 +15,8 @@ Each example comes with a Makefile which calls `cargo` and `tar` to install the 
 
 ## Layout
 
-A plugin contains a toplevel `plugin.toml` which describes its name, dependencies (important for load order) and which code to load.
-It can also contain any number of assets with the same layout as the asset folder, `ron` files typically extend the files shipped with the game.
+A plugin contains a toplevel `plugin.toml` which describes its name, dependencies (important for load order, WIP) and which code to load.
+It can also contain any number of assets with the same layout as the asset folder, `ron` files typically extend the files shipped with the game (WIP).
 
 ## Running
 
@@ -24,5 +24,5 @@ The server will send its plugins to the client. They are cached locally and only
 
 ## Examples
 
-- [hello](examples/hello/): Print text in the logs, distinguish client and server side, reject a user at login, add a new command `/test` which prints ECS information about the player.
+- [hello](examples/hello/): Print text in the logs, distinguish client and server side, reject a user at login (incomplete as join event isn't processed at the moment), add a new command `/test` which prints ECS information about the player.
 - [animation](examples/anim/): Add a new figure with animation. `/spawn npc lizard` to add it into the game.
