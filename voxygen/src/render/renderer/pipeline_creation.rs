@@ -16,6 +16,7 @@ use super::{
     shaders::Shaders,
 };
 use common_base::{prof_span, prof_span_alloc};
+use itertools::Itertools;
 use std::sync::{Arc, OnceLock};
 
 /// All the pipelines
@@ -128,6 +129,8 @@ struct ShaderModules {
     fluid_frag: wgpu::ShaderModule,
     sprite_vert: wgpu::ShaderModule,
     sprite_frag: wgpu::ShaderModule,
+    sprite_far_vert: wgpu::ShaderModule,
+    sprite_far_frag: wgpu::ShaderModule,
     lod_object_vert: wgpu::ShaderModule,
     lod_object_frag: wgpu::ShaderModule,
     particle_vert: wgpu::ShaderModule,
@@ -319,12 +322,14 @@ impl ShaderModules {
             Box::new(ShaderCCompiler::new(shaderc_opts, fetch_include)?)
         };
 
-        let mut create_shader = move |name, stage| {
+        let mut create_shader = move |name, stage, defs: &[&str]| {
             tracing::info!("Compiling {name}");
+            let def_str = &defs.iter().map(|def| format!("#define {}", def)).join("\n");
             let glsl = &shaders
                 .get(name)
                 .unwrap_or_else(|| panic!("Can't retrieve shader: {}", name))
-                .0;
+                .0
+                .replacen("#include_defs", def_str, 1);
             compiler.create_shader_module(device, glsl, stage, name)
         };
 
@@ -335,67 +340,85 @@ impl ShaderModules {
         .concat();
 
         Ok(Self {
-            skybox_vert: create_shader("skybox-vert", ShaderStage::Vertex)?,
-            skybox_frag: create_shader("skybox-frag", ShaderStage::Fragment)?,
-            debug_vert: create_shader("debug-vert", ShaderStage::Vertex)?,
-            debug_frag: create_shader("debug-frag", ShaderStage::Fragment)?,
-            figure_vert: create_shader("figure-vert", ShaderStage::Vertex)?,
-            figure_frag: create_shader("figure-frag", ShaderStage::Fragment)?,
-            terrain_vert: create_shader("terrain-vert", ShaderStage::Vertex)?,
-            terrain_frag: create_shader("terrain-frag", ShaderStage::Fragment)?,
-            fluid_vert: create_shader("fluid-vert", ShaderStage::Vertex)?,
-            fluid_frag: create_shader(&selected_fluid_shader, ShaderStage::Fragment)?,
-            sprite_vert: create_shader("sprite-vert", ShaderStage::Vertex)?,
-            sprite_frag: create_shader("sprite-frag", ShaderStage::Fragment)?,
-            lod_object_vert: create_shader("lod-object-vert", ShaderStage::Vertex)?,
-            lod_object_frag: create_shader("lod-object-frag", ShaderStage::Fragment)?,
-            particle_vert: create_shader("particle-vert", ShaderStage::Vertex)?,
-            particle_frag: create_shader("particle-frag", ShaderStage::Fragment)?,
-            rope_vert: create_shader("rope-vert", ShaderStage::Vertex)?,
-            rope_frag: create_shader("rope-frag", ShaderStage::Fragment)?,
-            trail_vert: create_shader("trail-vert", ShaderStage::Vertex)?,
-            trail_frag: create_shader("trail-frag", ShaderStage::Fragment)?,
-            ui_vert: create_shader("ui-vert", ShaderStage::Vertex)?,
-            ui_frag: create_shader("ui-frag", ShaderStage::Fragment)?,
-            premultiply_alpha_vert: create_shader("premultiply-alpha-vert", ShaderStage::Vertex)?,
-            premultiply_alpha_frag: create_shader("premultiply-alpha-frag", ShaderStage::Fragment)?,
-            lod_terrain_vert: create_shader("lod-terrain-vert", ShaderStage::Vertex)?,
-            lod_terrain_frag: create_shader("lod-terrain-frag", ShaderStage::Fragment)?,
-            clouds_vert: create_shader("clouds-vert", ShaderStage::Vertex)?,
-            clouds_frag: create_shader("clouds-frag", ShaderStage::Fragment)?,
+            skybox_vert: create_shader("skybox-vert", ShaderStage::Vertex, &[])?,
+            skybox_frag: create_shader("skybox-frag", ShaderStage::Fragment, &[])?,
+            debug_vert: create_shader("debug-vert", ShaderStage::Vertex, &[])?,
+            debug_frag: create_shader("debug-frag", ShaderStage::Fragment, &[])?,
+            figure_vert: create_shader("figure-vert", ShaderStage::Vertex, &[])?,
+            figure_frag: create_shader("figure-frag", ShaderStage::Fragment, &[])?,
+            terrain_vert: create_shader("terrain-vert", ShaderStage::Vertex, &[])?,
+            terrain_frag: create_shader("terrain-frag", ShaderStage::Fragment, &[])?,
+            fluid_vert: create_shader("fluid-vert", ShaderStage::Vertex, &[])?,
+            fluid_frag: create_shader(&selected_fluid_shader, ShaderStage::Fragment, &[])?,
+            sprite_vert: create_shader("sprite-vert", ShaderStage::Vertex, &["WRITE_DEPTH"])?,
+            sprite_frag: create_shader("sprite-frag", ShaderStage::Fragment, &["WRITE_DEPTH"])?,
+            sprite_far_vert: create_shader("sprite-vert", ShaderStage::Vertex, &[])?,
+            sprite_far_frag: create_shader("sprite-frag", ShaderStage::Fragment, &[])?,
+            lod_object_vert: create_shader("lod-object-vert", ShaderStage::Vertex, &[])?,
+            lod_object_frag: create_shader("lod-object-frag", ShaderStage::Fragment, &[])?,
+            particle_vert: create_shader("particle-vert", ShaderStage::Vertex, &[])?,
+            particle_frag: create_shader("particle-frag", ShaderStage::Fragment, &[])?,
+            rope_vert: create_shader("rope-vert", ShaderStage::Vertex, &[])?,
+            rope_frag: create_shader("rope-frag", ShaderStage::Fragment, &[])?,
+            trail_vert: create_shader("trail-vert", ShaderStage::Vertex, &[])?,
+            trail_frag: create_shader("trail-frag", ShaderStage::Fragment, &[])?,
+            ui_vert: create_shader("ui-vert", ShaderStage::Vertex, &[])?,
+            ui_frag: create_shader("ui-frag", ShaderStage::Fragment, &[])?,
+            premultiply_alpha_vert: create_shader(
+                "premultiply-alpha-vert",
+                ShaderStage::Vertex,
+                &[],
+            )?,
+            premultiply_alpha_frag: create_shader(
+                "premultiply-alpha-frag",
+                ShaderStage::Fragment,
+                &[],
+            )?,
+            lod_terrain_vert: create_shader("lod-terrain-vert", ShaderStage::Vertex, &[])?,
+            lod_terrain_frag: create_shader("lod-terrain-frag", ShaderStage::Fragment, &[])?,
+            clouds_vert: create_shader("clouds-vert", ShaderStage::Vertex, &[])?,
+            clouds_frag: create_shader("clouds-frag", ShaderStage::Fragment, &[])?,
             dual_downsample_filtered_frag: create_shader(
                 "dual-downsample-filtered-frag",
                 ShaderStage::Fragment,
+                &[],
             )?,
-            dual_downsample_frag: create_shader("dual-downsample-frag", ShaderStage::Fragment)?,
-            dual_upsample_frag: create_shader("dual-upsample-frag", ShaderStage::Fragment)?,
-            postprocess_vert: create_shader("postprocess-vert", ShaderStage::Vertex)?,
-            postprocess_frag: create_shader("postprocess-frag", ShaderStage::Fragment)?,
-            blit_vert: create_shader("blit-vert", ShaderStage::Vertex)?,
-            blit_frag: create_shader("blit-frag", ShaderStage::Fragment)?,
+            dual_downsample_frag: create_shader("dual-downsample-frag", ShaderStage::Fragment, &[
+            ])?,
+            dual_upsample_frag: create_shader("dual-upsample-frag", ShaderStage::Fragment, &[])?,
+            postprocess_vert: create_shader("postprocess-vert", ShaderStage::Vertex, &[])?,
+            postprocess_frag: create_shader("postprocess-frag", ShaderStage::Fragment, &[])?,
+            blit_vert: create_shader("blit-vert", ShaderStage::Vertex, &[])?,
+            blit_frag: create_shader("blit-frag", ShaderStage::Fragment, &[])?,
             point_light_shadows_vert: create_shader(
                 "point-light-shadows-vert",
                 ShaderStage::Vertex,
+                &[],
             )?,
             light_shadows_directed_vert: create_shader(
                 "light-shadows-directed-vert",
                 ShaderStage::Vertex,
+                &[],
             )?,
             light_shadows_figure_vert: create_shader(
                 "light-shadows-figure-vert",
                 ShaderStage::Vertex,
+                &[],
             )?,
             light_shadows_debug_vert: create_shader(
                 "light-shadows-debug-vert",
                 ShaderStage::Vertex,
+                &[],
             )?,
             rain_occlusion_directed_vert: create_shader(
                 "rain-occlusion-directed-vert",
                 ShaderStage::Vertex,
+                &[],
             )?,
             rain_occlusion_figure_vert: create_shader(
                 "rain-occlusion-figure-vert",
                 ShaderStage::Vertex,
+                &[],
             )?,
         })
     }
@@ -609,6 +632,8 @@ fn register_create_ingame_and_shadow_pipelines(
                 needs.device,
                 &needs.shaders.sprite_vert,
                 &needs.shaders.sprite_frag,
+                &needs.shaders.sprite_far_vert,
+                &needs.shaders.sprite_far_frag,
                 &needs.layouts.global,
                 &needs.layouts.sprite,
                 &needs.layouts.terrain,

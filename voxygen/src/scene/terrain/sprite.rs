@@ -190,8 +190,9 @@ impl SpriteSpec {
 }
 
 pub(in crate::scene) struct SpriteModelData {
+    pub vox_size: Vec3<u32>,
     // Sprite vert page ranges that need to be drawn
-    pub vert_pages: core::ops::Range<u32>,
+    pub vox_index: u32,
     // Scale
     pub scale: Vec3<f32>,
     // Offset

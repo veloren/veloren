@@ -2,19 +2,19 @@ mod sprite;
 mod watcher;
 
 pub use self::watcher::{BlocksOfInterest, FireplaceType, Interaction};
+use ordered_float::OrderedFloat;
 use sprite::{FilteredSpriteData, SpriteData, SpriteModelData, SpriteSpec};
 
 use crate::{
     mesh::{
-        greedy::{GreedyMesh, SpriteAtlasAllocator},
-        segment::generate_mesh_base_vol_sprite,
+        segment::generate_atlas_base_vol_sprite,
         terrain::{SUNLIGHT_INV, generate_mesh},
     },
     render::{
         AltIndices, CullingMode, FigureSpriteAtlasData, FirstPassDrawer, FluidVertex, GlobalModel,
-        Instances, LodData, Mesh, Model, RenderError, Renderer, SPRITE_VERT_PAGE_SIZE,
-        SpriteDrawer, SpriteGlobalsBindGroup, SpriteInstance, SpriteVertex, SpriteVerts,
-        TerrainAtlasData, TerrainLocals, TerrainShadowDrawer, TerrainVertex,
+        Instances, LodData, Mesh, Model, Quad, RenderError, Renderer, SpriteDrawer,
+        SpriteGlobalsBindGroup, SpriteInstance, SpriteVertex, SpriteVerts, TerrainAtlasData,
+        TerrainLocals, TerrainShadowDrawer, TerrainVertex,
         pipelines::{self, AtlasData, AtlasTextures},
     },
     scene::terrain::sprite::SpriteModelConfig,
@@ -156,8 +156,8 @@ struct MeshWorkerResponse {
 pub(super) fn get_sprite_instances<'a, I: 'a>(
     lod_levels: &'a mut [I; SPRITE_LOD_LEVELS],
     set_instance: impl Fn(&mut I, SpriteInstance, Vec3<i32>),
-    blocks: impl Iterator<Item = (Vec3<f32>, Block)>,
-    mut to_wpos: impl FnMut(Vec3<f32>) -> Vec3<i32>,
+    blocks: impl Iterator<Item = (Vec3<i32>, Block)>,
+    mut to_wpos: impl FnMut(Vec3<i32>) -> Vec3<i32>,
     mut light_map: impl FnMut(Vec3<i32>) -> f32,
     mut glow_normal_at_wpos: impl FnMut(Vec3<i32>) -> (Vec3<f32>, f32),
     sprite_data: &HashMap<SpriteKind, FilteredSpriteData>,
@@ -219,27 +219,19 @@ pub(super) fn get_sprite_instances<'a, I: 'a>(
                 // Offset
                 .translated_3d(model_data.offset)
                 .scaled_3d(SPRITE_SCALE * mirror)
-                .rotated_z(rot)
-                .translated_3d(
-                    rel_pos + Vec3::new(0.5, 0.5, 0.0)
-                );
-            // Add an instance for each page in the sprite model
-            for page in model_data.vert_pages.clone() {
-                // TODO: could be more efficient to create once outside this loop and clone
-                // while modifying vert_page?
-                let instance = SpriteInstance::new(
-                    mat,
-                    data.wind_sway,
-                    model_data.scale.z,
-                    rel_pos.as_(),
-                    light,
-                    glow,
-                    page,
-                    sprite.is_door(),
-                    mirror.map(|e| (e < 0.0) as u32).sum() % 2 == 1,
-                );
-                set_instance(lod_level, instance, wpos);
-            }
+                .rotated_z(rot);
+            // Add an instance for the sprite model
+            let instance = SpriteInstance::new(
+                mat,
+                data.wind_sway,
+                (model_data.vox_size, model_data.vox_index),
+                rel_pos.as_(),
+                light,
+                glow,
+                sprite.is_door(),
+                mirror.map(|e| (e < 0.0) as u32).sum() % 2 == 1,
+            );
+            set_instance(lod_level, instance, wpos);
         }
     }
 }
@@ -310,9 +302,7 @@ fn mesh_worker(
         let mesh = mesh.as_ref().unwrap();
         (&*mesh.light_map, &mesh.glow_map)
     };
-    let to_wpos = |rel_pos: Vec3<f32>| {
-        Vec3::from(pos * TerrainChunk::RECT_SIZE.map(|e: u32| e as i32)) + rel_pos.as_()
-    };
+    let to_wpos = |rel_pos: Vec3<i32>| Vec3::from(pos * TerrainChunk::RECT_SIZE.as_()) + rel_pos;
     MeshWorkerResponse {
         pos,
         // Extract sprite locations from volume
@@ -346,8 +336,7 @@ fn mesh_worker(
                 (0..TerrainChunk::RECT_SIZE.x as i32)
                     .flat_map(|x| {
                         (0..TerrainChunk::RECT_SIZE.y as i32).flat_map(move |y| {
-                            (z_bounds.0 as i32..z_bounds.1 as i32)
-                                .map(move |z| Vec3::new(x, y, z).as_())
+                            (z_bounds.0 as i32..z_bounds.1 as i32).map(move |z| Vec3::new(x, y, z))
                         })
                     })
                     .filter_map(|rel_pos| Some((rel_pos, *volume.get(to_wpos(rel_pos)).ok()?))),
@@ -470,9 +459,7 @@ pub struct SpriteRenderContext {
 pub type SpriteRenderContextLazy = Box<dyn FnMut(&mut Renderer) -> SpriteRenderContext>;
 
 impl SpriteRenderContext {
-    pub fn new(renderer: &mut Renderer) -> SpriteRenderContextLazy {
-        let max_texture_size = renderer.max_texture_size();
-
+    pub fn new(_renderer: &mut Renderer) -> SpriteRenderContextLazy {
         struct SpriteWorkerResponse {
             //sprite_config: Arc<SpriteSpec>,
             sprite_data: HashMap<SpriteKind, FilteredSpriteData>,
@@ -488,12 +475,10 @@ impl SpriteRenderContext {
             let sprite_config =
                 Arc::<SpriteSpec>::load_expect("voxygen.voxel.sprite_manifest").cloned();
 
-            let max_size = Vec2::from(u16::try_from(max_texture_size).unwrap_or(u16::MAX));
-            let mut greedy = GreedyMesh::<FigureSpriteAtlasData, SpriteAtlasAllocator>::new(
-                max_size,
-                crate::mesh::greedy::sprite_config(),
-            );
-            let mut sprite_mesh = Mesh::new();
+            // A large atlas texture containing every sprite. Each sprite has a 256B-aligned
+            // slot, and each slot has three 4B-aligned sections, storing the sprite's
+            // geometry, AO values, and material palette
+            let mut buffer = Vec::new();
 
             let mut config_to_data = |sprite_model_config: &_| {
                 let SpriteModelConfig {
@@ -506,22 +491,18 @@ impl SpriteRenderContext {
                 let offset = Vec3::from(*offset);
                 let lod_axes = Vec3::from(*lod_axes);
                 let model = DotVox::load_expect(model);
-                let zero = Vec3::zero();
                 let model = &model.read().0;
                 let model_size = if let Some(model) = model.models.first() {
                     let dot_vox::Size { x, y, z } = model.size;
-                    Vec3::new(x, y, z)
+                    Vec3::new(x, y, z).as_()
                 } else {
-                    zero
+                    0.0.into()
                 };
-                let max_model_size = Vec3::new(31.0, 31.0, 63.0);
+                // Costs 3 bytes to store and leaves 4 free bits
+                // TODO: increase to (64, 64, 256) by ensuring it won't be not zero
+                let max_model_size = Vec3::new(63, 63, 255).as_();
                 let model_scale = max_model_size.map2(model_size, |max_sz: f32, cur_sz| {
-                    let scale = max_sz / max_sz.max(cur_sz as f32);
-                    if scale < 1.0 && (cur_sz as f32 * scale).ceil() > max_sz {
-                        scale - 0.001
-                    } else {
-                        scale
-                    }
+                    max_sz / max_sz.max(cur_sz)
                 });
                 prof_span!(guard, "mesh sprite");
                 let lod_sprite_data = scaled.map(|lod_scale_orig| {
@@ -529,38 +510,33 @@ impl SpriteRenderContext {
                         * if lod_scale_orig == 1.0 {
                             Vec3::broadcast(1.0)
                         } else {
-                            lod_axes * lod_scale_orig
-                                + lod_axes.map(|e| if e == 0.0 { 1.0 } else { 0.0 })
+                            // LOD is disabled when LOD axis is 0
+                            lod_axes.map(|e: f32| if e == 0.0 { 1.0 } else { e * lod_scale_orig })
                         };
 
-                    // Get starting page count of opaque mesh
-                    let start_page_num =
-                        sprite_mesh.vertices().len() / SPRITE_VERT_PAGE_SIZE as usize;
-                    // Mesh generation exclusively acts using side effects; it
-                    // has no interesting return value, but updates the mesh.
-                    generate_mesh_base_vol_sprite(
+                    // Get starting texel index of this model
+                    let start_tex_index = buffer.len() / 4;
+
+                    let (flat, flat_ao, flat_palette, size) = generate_atlas_base_vol_sprite(
                         Segment::from_vox_model_index(model, 0, Some(custom_indices))
                             .scaled_by(lod_scale),
-                        (&mut greedy, &mut sprite_mesh, false),
-                        offset.map(|e: f32| e.floor()) * lod_scale,
-                    );
-                    // Get the number of pages after the model was meshed
-                    let end_page_num = sprite_mesh
-                        .vertices()
-                        .len()
-                        .div_ceil(SPRITE_VERT_PAGE_SIZE as usize);
-                    // Fill the current last page up with degenerate verts
-                    sprite_mesh.vertices_mut_vec().resize_with(
-                        end_page_num * SPRITE_VERT_PAGE_SIZE as usize,
-                        SpriteVertex::default,
                     );
 
-                    let sprite_scale = Vec3::one() / lod_scale;
+                    let vox_size = size.as_();
+                    assert!(flat.len() == vox_size.product() as usize);
+
+                    buffer.extend(flat);
+                    buffer.resize(buffer.len().next_multiple_of(4), 0);
+                    buffer.extend(flat_ao);
+                    buffer.resize(buffer.len().next_multiple_of(4), 0);
+                    buffer.extend(flat_palette.into_iter().flatten());
+                    buffer.resize(buffer.len().next_multiple_of(256), 0);
 
                     SpriteModelData {
-                        vert_pages: start_page_num as u32..end_page_num as u32,
-                        scale: sprite_scale,
-                        offset: offset.map(|e| e.rem_euclid(1.0)),
+                        vox_size,
+                        vox_index: start_tex_index as u32,
+                        scale: model_size / size.as_(),
+                        offset,
                     }
                 });
                 drop(guard);
@@ -584,8 +560,27 @@ impl SpriteRenderContext {
 
             let (sprite_atlas_texture_data, sprite_atlas_size) = {
                 prof_span!("finalize");
-                greedy.finalize()
+
+                // Copied from voxygen/src/mesh/greedy.rs `add_to_atlas`
+                // FIXME: Either make more robust, or explicitly document that limits on texture
+                // size need to be respected for terrain data (the OpenGL minimum requirement is
+                // 1024 × 1024, but in practice almost all computers support 4096 × 4096 or
+                // higher; see
+                // https://feedback.wildfiregames.com/report/opengl/feature/GL_MAX_TEXTURE_SIZE).
+                /// The width of the atlas texture
+                const WRAP_WIDTH: usize = 1 << 11;
+
+                let mut col_lights = bytemuck::cast_vec(buffer);
+                let height = col_lights.len().div_ceil(WRAP_WIDTH);
+                let size = Vec2::new(WRAP_WIDTH, height);
+                tracing::info!("Sprite texture size: {}", size);
+
+                col_lights.resize(size.product(), Default::default());
+                (FigureSpriteAtlasData { col_lights }, size.as_())
             };
+
+            let mut sprite_mesh = Mesh::new();
+            push_cube_mesh(&mut sprite_mesh);
 
             SpriteWorkerResponse {
                 //sprite_config,
@@ -639,6 +634,24 @@ impl SpriteRenderContext {
             }
         };
         Box::new(move |renderer| init.get_or_init(|| closure(renderer)).clone())
+    }
+}
+
+fn push_cube_mesh(sprite_mesh: &mut Mesh<SpriteVertex>) {
+    let verts = [[0, 0], [1, 0], [1, 1], [0, 1]];
+    let quads = [
+        verts.map(|[x, y]| Vec3::new(1, x, y)), // +X
+        verts.map(|[x, y]| Vec3::new(y, 1, x)), // +Y
+        verts.map(|[x, y]| Vec3::new(x, y, 1)), // +Z
+        verts.map(|[y, x]| Vec3::new(0, x, y)), // -X flip xy
+        verts.map(|[y, x]| Vec3::new(y, 0, x)), // -Y flip xy
+        verts.map(|[y, x]| Vec3::new(x, y, 0)), // -Z flip xy
+    ];
+    for (i, quad) in quads.iter().enumerate() {
+        let norm_axis = (i % 3) as u32;
+        let norm_pos = i / 3 == 0;
+        let [a, b, c, d] = quad.map(|v| SpriteVertex::new(v, norm_axis, norm_pos));
+        sprite_mesh.push_quad(Quad::new(a, b, c, d));
     }
 }
 
@@ -1228,6 +1241,7 @@ impl<V: RectRasterableVol> Terrain<V> {
                             glow_map: mesh.glow_map,
                             sprite_instances,
                             locals: renderer.create_terrain_bound_locals(&[TerrainLocals::new(
+                                Vec3::zero(),
                                 Vec3::from(
                                     response.pos.map2(VolGrid2d::<V>::chunk_size(), |e, sz| {
                                         e as f32 * sz as f32
@@ -1647,6 +1661,7 @@ impl<V: RectRasterableVol> Terrain<V> {
         sprite_drawer: &mut SpriteDrawer<'_, 'a>,
         focus_pos: Vec3<f32>,
         cam_pos: Vec3<f32>,
+        cam_dir: Vec3<f32>,
         sprite_render_distance: f32,
         culling_mode: CullingMode,
     ) {
@@ -1656,13 +1671,19 @@ impl<V: RectRasterableVol> Terrain<V> {
             (e as i32).div_euclid(sz as i32)
         });
 
+        // Project chunk position to the view direction for sorting
+        let get_depth = |x| cam_dir.xy().dot(x);
+
         // Avoid switching textures
-        let chunk_iter = Spiral2d::new()
+        let mut chunks: Vec<_> = Spiral2d::new()
             .filter_map(|rpos| {
                 let pos = focus_chunk + rpos;
                 Some((rpos, pos, self.chunks.get(&pos)?))
             })
-            .take(self.chunks.len());
+            .take(self.chunks.len())
+            .filter(|(_, _, c)| c.visible.is_visible())
+            .collect();
+        chunks.sort_by_cached_key(|(_, pos, _)| OrderedFloat(get_depth(pos.as_())));
 
         let chunk_size = V::RECT_SIZE.map(|e| e as f32);
 
@@ -1671,52 +1692,64 @@ impl<V: RectRasterableVol> Terrain<V> {
         let sprite_hid_detail_distance = sprite_render_distance * 0.35;
         let sprite_high_detail_distance = sprite_render_distance * 0.15;
 
-        chunk_iter
-            .clone()
-            .filter(|(_, _, c)| c.visible.is_visible())
-            .for_each(|(rpos, pos, chunk)| {
-                // Skip chunk if it has no sprites
-                if chunk.sprite_instances[0].0.count() == 0 {
-                    return;
+        // The pipeline was initially set to near
+        let mut is_near = true;
+
+        for (rpos, pos, chunk) in &chunks {
+            // Skip chunk if it has no sprites
+            if chunk.sprite_instances[0].0.count() == 0 {
+                return;
+            }
+
+            let chunk_center = pos.map2(chunk_size, |e, sz| (e as f32 + 0.5) * sz);
+            let focus_dist_sqrd = Vec2::from(focus_pos).distance_squared(chunk_center);
+            let dist_sqrd = Aabr {
+                min: chunk_center - chunk_size * 0.5,
+                max: chunk_center + chunk_size * 0.5,
+            }
+            .projected_point(cam_pos.xy())
+            .distance_squared(cam_pos.xy());
+
+            if focus_dist_sqrd < sprite_render_distance.powi(2) {
+                let lod_level = if dist_sqrd < sprite_high_detail_distance.powi(2) {
+                    0
+                } else if dist_sqrd < sprite_hid_detail_distance.powi(2) {
+                    1
+                } else if dist_sqrd < sprite_mid_detail_distance.powi(2) {
+                    2
+                } else if dist_sqrd < sprite_low_detail_distance.powi(2) {
+                    3
+                } else {
+                    4
+                };
+
+                // Always draw all of close chunks to avoid terrain 'popping'
+                let culling_mode = if rpos.magnitude_squared() < NEVER_CULL_DIST.pow(2) {
+                    CullingMode::None
+                } else {
+                    culling_mode
+                };
+
+                if dist_sqrd > 16_f32.powi(2) {
+                    if is_near {
+                        is_near = false;
+                        sprite_drawer.set_pipeline_far();
+                    }
+                } else {
+                    if !is_near {
+                        is_near = true;
+                        sprite_drawer.set_pipeline();
+                    }
                 }
 
-                let chunk_center = pos.map2(chunk_size, |e, sz| (e as f32 + 0.5) * sz);
-                let focus_dist_sqrd = Vec2::from(focus_pos).distance_squared(chunk_center);
-                let dist_sqrd = Aabr {
-                    min: chunk_center - chunk_size * 0.5,
-                    max: chunk_center + chunk_size * 0.5,
-                }
-                .projected_point(cam_pos.xy())
-                .distance_squared(cam_pos.xy());
-
-                if focus_dist_sqrd < sprite_render_distance.powi(2) {
-                    let lod_level = if dist_sqrd < sprite_high_detail_distance.powi(2) {
-                        0
-                    } else if dist_sqrd < sprite_hid_detail_distance.powi(2) {
-                        1
-                    } else if dist_sqrd < sprite_mid_detail_distance.powi(2) {
-                        2
-                    } else if dist_sqrd < sprite_low_detail_distance.powi(2) {
-                        3
-                    } else {
-                        4
-                    };
-
-                    // Always draw all of close chunks to avoid terrain 'popping'
-                    let culling_mode = if rpos.magnitude_squared() < NEVER_CULL_DIST.pow(2) {
-                        CullingMode::None
-                    } else {
-                        culling_mode
-                    };
-
-                    sprite_drawer.draw(
-                        &chunk.locals,
-                        &chunk.sprite_instances[lod_level].0,
-                        &chunk.sprite_instances[lod_level].1,
-                        culling_mode,
-                    );
-                }
-            });
+                sprite_drawer.draw(
+                    &chunk.locals,
+                    &chunk.sprite_instances[lod_level].0,
+                    &chunk.sprite_instances[lod_level].1,
+                    culling_mode,
+                );
+            }
+        }
     }
 
     pub fn render_translucent<'a>(

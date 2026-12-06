@@ -882,8 +882,8 @@ where
                                 |lod, instance, _| {
                                     lod.push(instance);
                                 },
-                                block_iter.clone().map(|(pos, block)| (pos.as_() + *offset, block)),
-                                |p| p.as_(),
+                                block_iter.clone(),
+                                |p| p,
                                 |_| 1.0,
                                 |pos| (Vec3::zero(), dyna.get(pos).ok().and_then(|block| block.get_glow()).map(|glow| glow as f32 / 255.0).unwrap_or(0.0)),
                                 &sprite_render_state.sprite_data,

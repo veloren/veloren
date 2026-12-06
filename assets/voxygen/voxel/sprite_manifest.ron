@@ -5052,7 +5052,7 @@ Liana: [(
             lod_axes: (0.0, 0.0, 0.5),
         ),
     ],
-    wind_sway: 0.5,
+    wind_sway: -0.5,
 )],
 // Welwitch
 Welwitch: [(
@@ -7644,7 +7644,7 @@ MycelBlue: [(
             lod_axes: (0.0, 0.0, 1.0),
         ),
     ],
-    wind_sway: 0.1,
+    wind_sway: -0.1,
 )],
 // LillyPads on rivers
 LillyPads: [(
@@ -7695,7 +7695,7 @@ LillyPads: [(
             lod_axes: (0.0, 0.0, 0.0),
         ),
     ],
-    wind_sway: 0.6,
+    wind_sway: -0.6,
 )],
 // Sea Urchin
 SeaUrchin: [(

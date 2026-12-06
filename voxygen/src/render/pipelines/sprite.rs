@@ -9,21 +9,12 @@ use bytemuck::{Pod, Zeroable};
 use std::mem;
 use vek::*;
 
-pub const VERT_PAGE_SIZE: u32 = 256;
+pub const VERT_PAGE_SIZE: u32 = 24;
 
 #[repr(C)]
 #[derive(Copy, Clone, Debug, Zeroable, Pod)]
 pub struct Vertex {
     pos_norm: u32,
-    // Because we try to restrict terrain sprite data to a 128×128 block
-    // we need an offset into the texture atlas.
-    atlas_pos: u32,
-    /* ____BBBBBBBBGGGGGGGGRRRRRRRR
-     * col: u32 = "v_col",
-     * .....NNN
-     * A = AO
-     * N = Normal
-     *norm: u32, */
 }
 
 // TODO: fix?
@@ -40,37 +31,20 @@ pub struct Vertex {
 }*/
 
 impl Vertex {
-    // NOTE: Limit to 16 (x) × 16 (y) × 32 (z).
-    pub fn new(atlas_pos: Vec2<u16>, pos: Vec3<f32>, norm: Vec3<f32>) -> Self {
-        const VERT_EXTRA_NEG_XY: i32 = 128;
-        const VERT_EXTRA_NEG_Z: i32 = 128; // NOTE: change if number of bits changes below, also we might not need this if meshing always produces positives values for sprites (I have no idea)
-
-        #[expect(clippy::bool_to_int_with_if)]
-        let norm_bits = if norm.x != 0.0 {
-            if norm.x < 0.0 { 0 } else { 1 }
-        } else if norm.y != 0.0 {
-            if norm.y < 0.0 { 2 } else { 3 }
-        } else {
-            if norm.z < 0.0 { 4 } else { 5 }
-        };
-
+    // NOTE: Limit to 4 (x) × 4 (y) × 4 (z).
+    pub fn new(pos: Vec3<u32>, norm_axis: u32, norm_is_positive: bool) -> Self {
         Self {
-            // pos_norm: ((pos.x as u32) & 0x003F)
-            //     | ((pos.y as u32) & 0x003F) << 6
-            //     | (((pos + EXTRA_NEG_Z).z.max(0.0).min((1 << 16) as f32) as u32) & 0xFFFF) << 12
-            //     | if meta { 1 } else { 0 } << 28
-            //     | (norm_bits & 0x7) << 29,
-            pos_norm: (((pos.x as i32 + VERT_EXTRA_NEG_XY) & 0x00FF) as u32) // NOTE: temp hack, this doesn't need 8 bits
-                | ((((pos.y as i32 + VERT_EXTRA_NEG_XY) & 0x00FF) as u32) << 8)
-                | ((((pos.z as i32 + VERT_EXTRA_NEG_Z).clamp(0, 1 << 12) as u32) & 0x0FFF) << 16)
-                | ((norm_bits & 0x7) << 29),
-            atlas_pos: ((atlas_pos.x as u32) & 0xFFFF) | (((atlas_pos.y as u32) & 0xFFFF) << 16),
+            pos_norm: (pos.x & 0b1)
+                | ((pos.y & 0b1) << 1)
+                | ((pos.z & 0b1) << 2)
+                | ((norm_axis & 0x3) << 3)
+                | ((norm_is_positive as u32) << 5),
         }
     }
 }
 
 impl Default for Vertex {
-    fn default() -> Self { Self::new(Vec2::zero(), Vec3::zero(), Vec3::zero()) }
+    fn default() -> Self { Self::new(Vec3::zero(), 0, false) }
 }
 
 impl VertexTrait for Vertex {
@@ -100,22 +74,21 @@ pub struct Instance {
     inst_mat2: [f32; 4],
     inst_mat3: [f32; 4],
     inst_glow: [f32; 4],
-    pos_meta: u32,
-    inst_vert_page: u32,
+    inst_pos: u32,
+    inst_meta: u32,
     inst_light: f32,
     model_wind_sway: f32,
-    model_z_scale: f32,
+    model_vox: [u32; 4],
 }
 
 impl Instance {
     pub fn new(
         mat: Mat4<f32>,
         wind_sway: f32,
-        z_scale: f32,
+        (vox_size, vox_index): (Vec3<u32>, u32),
         pos: Vec3<i32>,
         light: f32,
         glow: (Vec3<f32>, f32),
-        vert_page: u32,
         is_door: bool,
         is_mirrored: bool,
     ) -> Self {
@@ -128,15 +101,13 @@ impl Instance {
             inst_mat2: mat_arr[2],
             inst_mat3: mat_arr[3],
             inst_glow: [glow.0.x, glow.0.y, glow.0.z, glow.1],
-            pos_meta: ((pos.x as u32) & 0x003F)
-                | (((pos.y as u32) & 0x003F) << 6)
-                | ((((pos.z + EXTRA_NEG_Z).clamp(0, 1 << 16) as u32) & 0xFFFF) << 12)
-                | ((u32::from(is_door) & 1) << 28)
-                | ((u32::from(is_mirrored) & 1) << 29),
-            inst_vert_page: vert_page,
+            inst_pos: ((pos.x as u32) & 0x00FF)
+                | (((pos.y as u32) & 0x00FF) << 8)
+                | ((((pos.z + EXTRA_NEG_Z).clamp(0, 1 << 16) as u32) & 0xFFFF) << 16),
+            inst_meta: ((is_door as u32) << 28) | ((is_mirrored as u32) << 29),
             inst_light: light,
             model_wind_sway: wind_sway,
-            model_z_scale: z_scale,
+            model_vox: [vox_size.x, vox_size.y, vox_size.z, vox_index],
         }
     }
 
@@ -151,7 +122,7 @@ impl Instance {
             6 => Uint32,
             7 => Float32,
             8 => Float32,
-            9 => Float32,
+            9 => Uint32x4,
         ];
         wgpu::VertexBufferLayout {
             array_stride: mem::size_of::<Self>() as wgpu::BufferAddress,
@@ -166,11 +137,10 @@ impl Default for Instance {
         Self::new(
             Mat4::identity(),
             0.0,
-            0.0,
+            (Vec3::zero(), 0),
             Vec3::zero(),
             1.0,
             (Vec3::zero(), 0.0),
-            0,
             false,
             false,
         )
@@ -256,6 +226,7 @@ impl SpriteLayout {
 
 pub struct SpritePipeline {
     pub pipeline: wgpu::RenderPipeline,
+    pub pipeline_far: wgpu::RenderPipeline,
 }
 
 impl SpritePipeline {
@@ -263,6 +234,8 @@ impl SpritePipeline {
         device: &wgpu::Device,
         vs_module: &wgpu::ShaderModule,
         fs_module: &wgpu::ShaderModule,
+        vs_far_module: &wgpu::ShaderModule,
+        fs_far_module: &wgpu::ShaderModule,
         global_layout: &GlobalsLayouts,
         layout: &SpriteLayout,
         terrain_layout: &TerrainLayout,
@@ -285,7 +258,7 @@ impl SpritePipeline {
 
         let samples = pipeline_modes.aa.samples();
 
-        let render_pipeline = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+        let mut descriptor = wgpu::RenderPipelineDescriptor {
             label: Some("Sprite pipeline"),
             layout: Some(&render_pipeline_layout),
             vertex: wgpu::VertexState {
@@ -298,7 +271,7 @@ impl SpritePipeline {
                 topology: wgpu::PrimitiveTopology::TriangleList,
                 strip_index_format: None,
                 front_face: wgpu::FrontFace::Ccw,
-                cull_mode: Some(wgpu::Face::Back),
+                cull_mode: None,
                 unclipped_depth: false,
                 polygon_mode: if pipeline_modes
                     .experimental_shaders
@@ -362,10 +335,17 @@ impl SpritePipeline {
             }),
             multiview: None,
             cache: None,
-        });
+        };
+
+        let pipeline = device.create_render_pipeline(&descriptor);
+        descriptor.primitive.cull_mode = Some(wgpu::Face::Back);
+        descriptor.vertex.module = vs_far_module;
+        descriptor.fragment.as_mut().unwrap().module = fs_far_module;
+        let pipeline_far = device.create_render_pipeline(&descriptor);
 
         Self {
-            pipeline: render_pipeline,
+            pipeline,
+            pipeline_far,
         }
     }
 }

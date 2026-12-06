@@ -56,7 +56,7 @@ float BeckmannDistribution_D(float NdotH, float alpha) {
 // Voxel Distribution
 float BeckmannDistribution_D_Voxel(vec3 wh, vec3 voxel_norm, float alpha) {
     vec3 sides = sign(voxel_norm);
-    
+
     vec3 NdotH = wh * sides;
 
     const float PI = 3.1415926535897932384626433832795;
@@ -85,7 +85,7 @@ float BeckmannDistribution_Lambda(vec3 norm, vec3 dir, float alpha) {
     float TanTheta = SinTheta / CosTheta;
     float absTanTheta = abs(TanTheta);
     float a = 1.0 / (alpha * absTanTheta);
-    
+
     return mix(max(0.0, (1.0 - 1.259 * a + 0.396 * a * a) / (3.535 * a + 2.181 * a * a)), 0.0, isinf(absTanTheta) || a >= 1.6);
 }
 
@@ -370,6 +370,13 @@ vec3 greedy_extract_col_light_attr(texture2D t_col_light, sampler s_col_light, v
     f_sky_exposure = light.x / 31.0 + (1.0 - f_ao) * 0.5;
     f_glow = light.y / 31.0;
     f_attr = tex_00.g >> 3u;
+    return srgb_to_linear(f_col);
+}
+
+vec3 raw_extract_col_attr(vec4 raw, out uint f_attr) {
+    uvec4 tex_00 = uvec4(raw * 255.0);
+    vec3 f_col = raw.rgb;
+    f_attr = tex_00.a;
     return srgb_to_linear(f_col);
 }
 

@@ -9,7 +9,9 @@ use crate::{
     scene::{
         CloudsLocals, CullingMode, Lod, PostProcessLocals,
         camera::{self, Camera, CameraMode},
-        figure::{FigureAtlas, FigureModelCache, FigureState, FigureUpdateCommonParameters},
+        figure::{
+            FigureAtlas, FigureModelCache, FigureState, FigureUpdateCommonParameters, with_offs,
+        },
         terrain::{SpriteRenderContext, SpriteRenderState},
     },
     window::{Event, PressState},
@@ -320,6 +322,7 @@ impl Scene {
         fn figure_params(dt: f32, pos: Vec3<f32>) -> FigureUpdateCommonParameters<'static> {
             FigureUpdateCommonParameters {
                 entity: None,
+                offset: Vec3::default(),
                 pos,
                 ori: anim::vek::Quaternion::identity().rotated_z(std::f32::consts::PI * -0.5),
                 scale: 1.0,
@@ -468,6 +471,8 @@ impl Scene {
             scene_data.slow_job_pool,
             &self.sprite_render_state,
         );
+        let params = with_offs(params, model);
+        // println!("---> {}", params.offset);
         airship_state.update(
             renderer,
             None,

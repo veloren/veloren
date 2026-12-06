@@ -4,7 +4,7 @@ use crate::{
         greedy::{self, GreedyConfig, GreedyMesh},
         terrain::FaceKind,
     },
-    render::{Mesh, ParticleVertex, SpriteVertex, TerrainVertex, pipelines::FigureSpriteAtlasData},
+    render::{Mesh, ParticleVertex, TerrainVertex, pipelines::FigureSpriteAtlasData},
     scene::math,
 };
 use common::{
@@ -221,25 +221,17 @@ where
     (Mesh::new(), Mesh::new(), Mesh::new(), bounds)
 }
 
-pub fn generate_mesh_base_vol_sprite<'a: 'b, 'b, V>(
+pub fn generate_atlas_base_vol_sprite<'a: 'b, 'b, V>(
     vol: V,
-    (greedy, opaque_mesh, vertical_stripes): (
-        &'b mut GreedyMesh<'a, FigureSpriteAtlasData, greedy::SpriteAtlasAllocator>,
-        &'b mut Mesh<SpriteVertex>,
-        bool,
-    ),
-    offset: Vec3<f32>,
-) -> MeshGen<SpriteVertex, SpriteVertex, TerrainVertex, ()>
+) -> (
+    Vec<u8>,
+    impl Iterator<Item = u8>,
+    impl Iterator<Item = [u8; 4]>,
+    Vec3<i32>,
+)
 where
     V: BaseVol<Vox = Cell> + ReadVol + SizedVol + 'a,
 {
-    let max_size = greedy.max_size();
-    // NOTE: Required because we steal two bits from the normal in the shadow uint
-    // in order to store the bone index.  The two bits are instead taken out
-    // of the atlas coordinates, which is why we "only" allow 1 << 15 per
-    // coordinate instead of 1 << 16.
-    assert!(u32::from(max_size.reduce_max()) < 1 << 16);
-
     let lower_bound = vol.lower_bound();
     let upper_bound = vol.upper_bound();
     assert!(
@@ -255,96 +247,139 @@ where
             && i16::try_from(lower_bound.z).is_ok(),
         "Sprite offsets should fit in i16",
     );
-    let greedy_size = upper_bound - lower_bound + 1;
+    let size = upper_bound - lower_bound;
     // TODO: Should this be 16, 16, 64?
     assert!(
-        greedy_size.x <= 32 && greedy_size.y <= 32 && greedy_size.z <= 64,
-        "Sprite size out of bounds: {:?} ≤ (31, 31, 63)",
-        greedy_size - 1
+        size.x <= 63 && size.y <= 63 && size.z <= 255,
+        "Sprite size out of bounds: {:?} ≤ (63, 63, 255)",
+        size
     );
 
-    let (flat, flat_get) = {
-        let (w, h, d) = (greedy_size + 2).into_tuple();
-        let flat = {
-            let mut flat = vec![Cell::empty(); (w * h * d) as usize];
-            let mut i = 0;
-            for x in -1..greedy_size.x + 1 {
-                for y in -1..greedy_size.y + 1 {
-                    for z in -1..greedy_size.z + 1 {
-                        let wpos = lower_bound + Vec3::new(x, y, z);
-                        let block = vol.get(wpos).copied().unwrap_or_else(|_| Cell::empty());
-                        flat[i] = block;
-                        i += 1;
-                    }
-                }
+    // For every cell in the model, if it isn't in the palette, push the cell into
+    // the palette and reference the palette index in the flat grid.
+    //
+    // Then, for every grid point, we look up the AO value based on the opacity of
+    // its 8 neighboring voxels.
+    //
+    // Each voxel cell in the flat grid has 8 vertices, so we pack the 8
+    // corresponding AO value into one byte, which can then be fetched with one
+    // texture read on the GPU.
+    let (flat, flat_ao, flat_palette) = {
+        const VOXEL_NONE: u8 = u8::MAX;
+
+        let mut flat = vec![VOXEL_NONE; size.product() as usize];
+        let mut flat_palette = Vec::with_capacity(256);
+
+        // TODO: [itertools::iproduct!] is much better than this.
+        // Rewrite all coord iterating code with it at some point,
+        // or make more utility functions like iter_zyx using it.
+        /// Z-first
+        fn iter_xyz(min: Vec3<i32>, max: Vec3<i32>) -> impl Iterator<Item = Vec3<i32>> {
+            (min.x..max.x).flat_map(move |x| {
+                (min.y..max.y).flat_map(move |y| (min.z..max.z).map(move |z| Vec3::new(x, y, z)))
+            })
+        }
+
+        for (i, coord) in iter_xyz(0.into(), size).enumerate() {
+            let wpos = lower_bound + coord;
+            if let Ok(cell) = vol.get(wpos)
+                && cell.is_filled()
+            {
+                flat[i] = flat_palette
+                    .iter()
+                    .position(|c| c == cell)
+                    .unwrap_or_else(|| {
+                        let i = flat_palette.len();
+                        flat_palette.push(*cell);
+                        i
+                    }) as u8;
             }
-            flat
+        }
+
+        let get_index = |Vec3 { x, y, z }, size: Vec3<_>| {
+            let (_w, h, d) = size.into_tuple();
+            (x * h * d + y * d + z) as usize
         };
 
-        let flat_get = move |flat: &Vec<Cell>, Vec3 { x, y, z }| match flat
-            .get((x * h * d + y * d + z) as usize)
-            .copied()
-        {
-            Some(b) => b,
-            None => panic!("x {} y {} z {} d {} h {}", x, y, z, d, h),
+        /// The LUT takes as input the occupancy of 8 neighbouring voxels
+        /// around a voxel grid point. These occupancy values are [`bool`]s,
+        /// and get translated into the 8 bits of the index.
+        /// The output value is a [`bool`] indicating whether the grid point
+        /// should be considered occluded (false) or unoccluded (true).
+        ///
+        /// The grid point is considered as unoccluded when there is at lease
+        /// one clear side, that is, 4 empty voxels (think of 8 cubes stacked as
+        /// a 2x2x2 block).
+        static LUT: [bool; 1 << u8::BITS] = {
+            let sides = [0b00001111, 0b00110011, 0b01010101];
+            let sides = [
+                sides[0], sides[1], sides[2], !sides[0], !sides[1], !sides[2],
+            ];
+
+            let mut lut = [false; 1 << u8::BITS];
+            let mut i = 0;
+            while i < lut.len() {
+                let mut j = 0;
+                while j < sides.len() {
+                    if (i as u8 & sides[j]) == 0 {
+                        lut[i] = true;
+                        break;
+                    }
+                    j += 1;
+                }
+                i += 1;
+            }
+            lut
         };
 
-        (flat, flat_get)
-    };
+        let flat_ao = {
+            // Turns xyz (z-first) into zyx (x-first)
+            let iter_offsets = || iter_xyz(0.into(), 2.into()).map(Vec3::zyx);
 
-    // NOTE: Cast to usize is safe because of previous check, since all values fit
-    // into u16 which is safe to cast to usize.
-    let greedy_size = greedy_size.as_::<usize>();
+            let ao_size = size + 1;
+            let mut flat_ao_verts = vec![false; ao_size.product() as usize];
 
-    let greedy_size_cross = greedy_size;
-    let draw_delta = Vec3::new(1, 1, 1);
+            let flat_aabb = Aabb {
+                min: 0.into(),
+                max: size - 1,
+            };
+            for (i, coord) in iter_xyz(0.into(), ao_size).enumerate() {
+                // Bits of the 8 neighbors, represents opacity, shifted to form a bitmap
+                let bitmap = iter_offsets()
+                    .map(|offset| {
+                        let coord = coord + offset - 1;
+                        flat_aabb.contains_point(coord)
+                            && flat[get_index(coord, size)] != VOXEL_NONE
+                    })
+                    .fold(0, |bits, b| bits << 1 | b as u8)
+                     // Though a vertex AO value only cares whether there was
+                     // an empty side or not, but I still kept this for consistency
+                    .reverse_bits();
+                flat_ao_verts[i] = LUT[bitmap as usize];
+            }
 
-    let get_light =
-        move |flat: &mut _, pos: Vec3<i32>| !flat_get(flat, pos).is_filled() as i32 as f32;
-    let get_glow = |_flat: &mut _, _pos: Vec3<i32>| 0.0;
-    let get_color = move |flat: &mut _, pos: Vec3<i32>| {
-        flat_get(flat, pos).get_color().unwrap_or_else(Rgb::zero)
-    };
-    let get_opacity = move |flat: &mut _, pos: Vec3<i32>| !flat_get(flat, pos).is_filled();
-    let should_draw = move |flat: &mut _, pos: Vec3<i32>, delta: Vec3<i32>, uv| {
-        should_draw_greedy_ao(vertical_stripes, pos, delta, uv, |vox| flat_get(flat, vox))
-    };
-    // NOTE: Fits in i16 (much lower actually) so f32 is no problem (and the final
-    // position, pos + mesh_delta, is guaranteed to fit in an f32).
-    let mesh_delta = lower_bound.as_::<f32>();
-    let create_opaque = |atlas_pos, pos: Vec3<f32>, norm, _meta| {
-        SpriteVertex::new(atlas_pos, pos + offset + mesh_delta, norm)
-    };
+            // Yes, I love iterators. But still, it's wasteful to allocate so many
+            // vecs, maybe we'll rewrite this later
+            iter_xyz(0.into(), size).map(move |coord| {
+                // We pack the 8 opacity values of the 8 cell verts into one byte
+                iter_offsets()
+                    .map(|offset| flat_ao_verts[get_index(coord + offset, ao_size)])
+                    .fold(0, |bits, b| bits << 1 | b as u8)
+                    .reverse_bits()
+            })
+        };
 
-    greedy.push(GreedyConfig {
-        data: flat,
-        draw_delta,
-        greedy_size,
-        greedy_size_cross,
-        get_ao: |_: &mut _, _: Vec3<i32>| 1.0,
-        get_light,
-        get_glow,
-        get_opacity,
-        should_draw,
-        push_quad: |atlas_origin, dim, origin, draw_dim, norm, meta: &bool| {
-            opaque_mesh.push_quad(greedy::create_quad(
-                atlas_origin,
-                dim,
-                origin,
-                draw_dim,
-                norm,
-                meta,
-                |atlas_pos, pos, norm, &meta| create_opaque(atlas_pos, pos, norm, meta),
-            ));
-        },
-        make_face_texel: move |col_light: &mut [u8; 4], flat: &mut _, pos, light, _glow, _ao| {
-            let cell = flat_get(flat, pos);
+        let make_cell_col = |cell: Cell| {
             let surf = cell.get_surf().unwrap_or(CellSurface::Matte);
-            *col_light = TerrainVertex::make_col_light_figure(light, get_color(flat, pos), surf);
-        },
-    });
+            TerrainVertex::make_col(cell.get_color().unwrap_or_else(Rgb::zero), surf)
+        };
 
-    (Mesh::new(), Mesh::new(), Mesh::new(), ())
+        let flat_palette = flat_palette.into_iter().map(make_cell_col);
+
+        (flat, flat_ao, flat_palette)
+    };
+
+    (flat, flat_ao, flat_palette, size)
 }
 
 pub fn generate_mesh_base_vol_particle<'a: 'b, 'b, V>(
@@ -452,6 +487,7 @@ fn should_draw_greedy(
     }
 }
 
+#[allow(dead_code, reason = "I don't know, maybe we could delete it")]
 fn should_draw_greedy_ao(
     vertical_stripes: bool,
     pos: Vec3<i32>,

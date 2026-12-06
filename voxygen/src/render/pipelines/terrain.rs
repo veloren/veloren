@@ -116,6 +116,10 @@ impl Vertex {
         ]
     }
 
+    pub fn make_col(col: Rgb<u8>, surf: CellSurface) -> [u8; 4] {
+        [col.r, col.g, col.b, surf as u8]
+    }
+
     /// Set the bone_idx for an existing figure vertex.
     pub fn set_bone_idx(&mut self, bone_idx: u8) {
         self.pos_norm = (self.pos_norm & !(0xF << 27)) | ((bone_idx as u32 & 0xF) << 27);
@@ -151,12 +155,13 @@ pub struct Locals {
 
 impl Locals {
     pub fn new(
-        model_offs: Vec3<f32>,
+        offset: Vec3<f32>,
+        pos: Vec3<f32>,
         ori: Quaternion<f32>,
         atlas_offs: Vec2<u32>,
         load_time: f32,
     ) -> Self {
-        let mat = Mat4::from(ori).translated_3d(model_offs);
+        let mat = Mat4::from(ori).translated_3d(pos) * Mat4::translation_3d(offset);
         Self {
             model_mat: mat.into_col_array(),
             load_time,

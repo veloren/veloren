@@ -1404,6 +1404,7 @@ impl FigureMgr {
 
         let common_params = FigureUpdateCommonParameters {
             entity: Some(entity),
+            offset: Vec3::default(),
             pos: pos.0,
             ori,
             scale,
@@ -6722,7 +6723,7 @@ impl FigureMgr {
                         renderer,
                         trail_mgr,
                         update_buf,
-                        &common_params,
+                        &with_offs(common_params, model),
                         state_animation_rate,
                         model,
                         vk,
@@ -6806,7 +6807,7 @@ impl FigureMgr {
                     renderer,
                     trail_mgr,
                     update_buf,
-                    &common_params,
+                    &with_offs(common_params, model),
                     state_animation_rate,
                     model,
                     body,
@@ -8338,6 +8339,7 @@ impl<S: Skeleton, D> DerefMut for FigureState<S, D> {
 /// are also not mutable
 pub struct FigureUpdateCommonParameters<'a> {
     pub entity: Option<EcsEntity>,
+    pub offset: anim::vek::Vec3<f32>,
     pub pos: anim::vek::Vec3<f32>,
     pub ori: anim::vek::Quaternion<f32>,
     pub scale: f32,
@@ -8369,6 +8371,7 @@ impl FigureData for BoundTerrainLocals {
     fn new(renderer: &mut Renderer) -> Self {
         renderer.create_terrain_bound_locals(&[TerrainLocals::new(
             Vec3::zero(),
+            Vec3::zero(),
             Quaternion::identity(),
             Vec2::zero(),
             0.0,
@@ -8377,6 +8380,7 @@ impl FigureData for BoundTerrainLocals {
 
     fn update(&mut self, renderer: &mut Renderer, parameters: &FigureUpdateCommonParameters) {
         renderer.update_consts(self, &[TerrainLocals::new(
+            parameters.offset,
             parameters.pos,
             parameters.ori.into_vec4().into(),
             Vec2::zero(),
@@ -8423,6 +8427,7 @@ impl<S: Skeleton, D: FigureData> FigureState<S, D> {
         buf: &mut [anim::FigureBoneData; anim::MAX_BONE_COUNT],
         parameters @ FigureUpdateCommonParameters {
             entity,
+            offset: _offset,
             pos,
             ori,
             scale,
@@ -8657,4 +8662,14 @@ fn figure_bone_data_from_anim(
     mats: &[anim::FigureBoneData; anim::MAX_BONE_COUNT],
 ) -> &[FigureBoneData] {
     bytemuck::cast_slice(mats)
+}
+
+pub(super) fn with_offs<'a, const N: usize>(
+    params: FigureUpdateCommonParameters<'a>,
+    model: Option<&TerrainModelEntry<N>>,
+) -> FigureUpdateCommonParameters<'a> {
+    FigureUpdateCommonParameters {
+        offset: model.map(|m| m.blocks_offset).unwrap_or_default(),
+        ..params
+    }
 }

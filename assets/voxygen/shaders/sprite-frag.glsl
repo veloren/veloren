@@ -24,17 +24,25 @@
 
 #include <globals.glsl>
 
+#include_defs
+
 layout(location = 0) in vec3 f_pos;
-layout(location = 1) flat in vec3 f_norm;
+layout(location = 1) flat in uint f_norm_idx;
 layout(location = 2) flat in float f_select;
-layout(location = 3) in vec2 f_uv_pos;
-layout(location = 4) in vec4 f_inst_glow;
-layout(location = 5) in float f_inst_light;
+layout(location = 3) flat in ivec4 m_vox;
+layout(location = 4) flat in vec4 f_inst_glow;
+layout(location = 5) flat in float f_inst_light;
 layout(location = 6) in vec3 m_pos;
 
 #ifdef EXPERIMENTAL_DISCARDTRANSPARENCY
 layout(location = 7) flat in uint f_inst_idx;
 #endif
+layout(location = 8) in vec3 m_ray_origin;
+layout(location = 9) in vec3 m_ray_dir;
+layout(location = 10) flat in vec4 f_inst_mat0;
+layout(location = 11) flat in vec4 f_inst_mat1;
+layout(location = 12) flat in vec4 f_inst_mat2;
+layout(location = 13) flat in vec4 f_inst_mat3;
 
 layout(set = 2, binding = 0)
 uniform texture2D t_col_light;
@@ -50,6 +58,116 @@ layout(location = 1) out uvec4 tgt_mat;
 
 const float FADE_DIST = 32.0;
 
+const int WRAP_W_EXP = 11;
+const int WRAP_W = 1 << WRAP_W_EXP;
+const float TMAX = 1000.0;
+
+const uint VOXEL_NONE = 255;
+const uint OUT_OF_BOUNDS = -1;
+
+struct Ray {
+    vec3 origin, dir, inv_dir;
+};
+
+
+int align_tex(int index) {
+    return (index >> 2) + int((index & 3) != 0);
+}
+
+vec4 get_tex(int index) {
+    ivec2 tex_coord = ivec2(index & (WRAP_W - 1), index >> WRAP_W_EXP);
+    vec4 tex = texelFetch(sampler2D(t_col_light, s_col_light), tex_coord, 0);
+    return tex;
+}
+
+uint get_voxel(ivec3 coord, int vox_ptr) {
+    // z-first
+    int index = coord.z + (coord.y + coord.x * m_vox.y) * m_vox.z;
+    int tex_index = index >> 2;
+    return uint(get_tex(vox_ptr + tex_index)[index & 3] * 255.0);
+}
+
+uint dda(Ray ray, ivec3 size, inout uint axis, out float t_hit) {
+    ivec3 coord_step = ivec3(sign(ray.dir));
+    ivec3 hit_axes_offset = ivec3(ray.dir > vec3(0));
+
+    vec3 ray_start = ray.origin;
+    // voxel that where the ray is
+    ivec3 coord = ivec3(floor(ray_start));
+    coord = clamp(coord, ivec3(0), size - 1);
+
+    vec3 t = mix((vec3(coord + hit_axes_offset) - ray.origin) * ray.inv_dir, vec3(TMAX), vec3(ray.dir == vec3(0)));
+
+    vec3 t_step = abs(ray.inv_dir);
+    ivec3 end = ivec3(mix(size - 1, ivec3(0), ray.dir < vec3(0)));
+
+    uint i = 0;
+    while (true) {
+        uint voxel = get_voxel(coord, m_vox.w);
+        if (voxel != VOXEL_NONE) {
+            t_hit = t[axis] - t_step[axis];
+            return voxel;
+        }
+
+        if (++i > 128) {
+            return OUT_OF_BOUNDS;
+        }
+
+        if (t.x < t.y) {
+            if (t.x < t.z) {
+                if (coord.x == end.x) break;
+                axis = 0;
+                coord.x += coord_step.x;
+                t.x += t_step.x;
+            } else {
+                if (coord.z == end.z) break;
+                axis = 2;
+                coord.z += coord_step.z;
+                t.z += t_step.z;
+            }
+        } else {
+            if (t.y < t.z) {
+                if (coord.y == end.y) break;
+                axis = 1;
+                coord.y += coord_step.y;
+                t.y += t_step.y;
+            } else {
+                if (coord.z == end.z) break;
+                axis = 2;
+                coord.z += coord_step.z;
+                t.z += t_step.z;
+            }
+        }
+    }
+
+    return VOXEL_NONE;
+}
+
+vec4 get_material_raw(uint mat_id, int mat_ptr) {
+    vec4 raw = get_tex(mat_ptr + int(mat_id));
+    return raw;
+}
+
+float get_ao(vec3 pos, int ao_ptr) {
+    vec3 rel = fract(pos);
+    uint ao = get_voxel(ivec3(pos), ao_ptr);
+
+    float value = mix(
+        mix(
+            mix(float((ao >> 0) & 0x1), float((ao >> 1) & 0x1), rel.x),
+            mix(float((ao >> 2) & 0x1), float((ao >> 3) & 0x1), rel.x),
+            rel.y
+        ),
+        mix(
+            mix(float((ao >> 4) & 0x1), float((ao >> 5) & 0x1), rel.x),
+            mix(float((ao >> 6) & 0x1), float((ao >> 7) & 0x1), rel.x),
+            rel.y
+        ),
+        rel.z
+    );
+    return value;
+}
+
 void main() {
     #ifdef EXPERIMENTAL_DISCARDTRANSPARENCY
         float dither_factor = 1.0 - clamp((distance(focus_pos.xy, f_pos.xy) - (sprite_render_distance - FADE_DIST)) / FADE_DIST, 0, 1);
@@ -58,10 +176,80 @@ void main() {
         }
     #endif
 
-    float f_ao;
+
+    mat4 f_inst_mat;
+    f_inst_mat[0] = f_inst_mat0;
+    f_inst_mat[1] = f_inst_mat1;
+    f_inst_mat[2] = f_inst_mat2;
+    f_inst_mat[3] = f_inst_mat3;
+
+
+    float t;
+    uint axis = f_norm_idx;
+    vec3 dir = m_ray_dir;
+    Ray ray = Ray(m_ray_origin, dir, 1 / dir);
+    uint mat_id = dda(ray, m_vox.xyz, axis, t);
+
+    if (mat_id == OUT_OF_BOUNDS) {
+        ivec3 c = ivec3(m_pos);
+        float interleave = (c.x + c.y + c.z) % 2;
+        tgt_color = vec4(vec3(1, 0, 1) * interleave, 1);
+
+        #ifdef WRITE_DEPTH
+        vec3 f_pos = (f_inst_mat * vec4(m_pos, 1)).xyz;
+        vec4 clip_pos = all_mat * vec4(f_pos, 1);
+        float depth = clip_pos.z / clip_pos.w;
+        gl_FragDepth = depth;
+        #endif
+
+        return;
+    }
+
+    if (mat_id == VOXEL_NONE) {
+        discard;
+    }
+
+    vec3 advance = dir * t;
+    vec3 hit_pos = ray.origin + advance;
+    vec3 f_pos = (f_inst_mat * vec4(hit_pos, 1)).xyz;
+
+    #ifdef WRITE_DEPTH
+    vec4 clip_pos = all_mat * vec4(f_pos, 1);
+    float depth = clip_pos.z / clip_pos.w;
+    gl_FragDepth = depth;
+    #endif
+
+    ivec3 ao_size = m_vox.xyz;
+    int vox_size = m_vox.x * m_vox.y * m_vox.z;
+    int vox_ao_size = ao_size.x * ao_size.y * ao_size.z;
+
+    int vox_ptr = m_vox.w;
+    int ao_ptr = vox_ptr + align_tex(vox_size);
+    int mat_ptr = ao_ptr + align_tex(vox_size);
+
+    vec4 raw = get_material_raw(mat_id, mat_ptr);
+
+    float f_ao = get_ao(hit_pos, ao_ptr);
+    float min = 0.2;
+    f_ao = f_ao * (1 - min) + min;
     uint material = 0xFFu;
-    vec3 f_col = greedy_extract_col_light_figure(t_col_light, s_col_light, f_uv_pos, f_ao, material);
-    
+    vec3 f_col = raw_extract_col_attr(raw, material);
+
+    // Determine normal
+    // TODO: do changes here effect perf on vulkan
+    // TODO: dx12 doesn't like dynamic index
+    // TODO: use mix?
+    // Shader@0x000001AABD89BEE0(112,43-53): error X4576: Input array signature parameter  cannot be indexed dynamically.
+    vec3 norm;
+    if (axis == 0) {
+        norm = f_inst_mat[0].xyz * -sign(dir[0]);
+    } else if (axis == 1) {
+        norm = f_inst_mat[1].xyz * -sign(dir[1]);
+    } else {
+        norm = f_inst_mat[2].xyz * -sign(dir[2]);
+    }
+    vec3 f_norm = normalize(norm);
+
 #ifdef EXPERIMENTAL_BAREMINIMUM
     tgt_color = vec4(simple_lighting(f_pos.xyz, f_col, f_ao), 1);
 #else
@@ -148,7 +336,7 @@ void main() {
 
     float render_alpha = 1.0;
     uint render_mat = MAT_FIGURE;
-    
+
     if ((material & 31u) != 0) {
         apply_cell_material(material, f_pos, f_norm, surf_color, emitted_light, render_alpha, render_mat);
     }
