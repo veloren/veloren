@@ -7,17 +7,8 @@ edition = "2024"
 
 [workspace.lints]
 
-[package.metadata.component]
-package = "component:hello"
-
-[package.metadata.component.target]
-path = "../../wit/veloren.wit"
-world = "server-plugin"
-
-[package.metadata.component.dependencies]
-
 [dependencies]
-wit-bindgen-rt = "0.30.0"
+wit-bindgen = "0.63"
 
 [lib]
 crate-type = ["cdylib"]

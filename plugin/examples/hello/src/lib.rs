@@ -1,4 +1,10 @@
-mod bindings;
+mod bindings {
+    wit_bindgen::generate!({
+        path: "../../wit/veloren.wit",
+        world: "server-plugin",
+        pub_export_macro: true,
+    });
+}
 
 use bindings::{
     exports::veloren::plugin::events::Guest,

@@ -1,7 +1,7 @@
 unittests:
   extends: .run-on-code-changes
   stage: build
-  image: registry.gitlab.com/veloren/veloren-docker-ci/cache/quality:${CACHE_IMAGE_TAG}
+  image: registry.gitlab.com/veloren/ci-tools/cache/quality:${CACHE_IMAGE_TAG}
   tags: ["veloren/veloren", "check"]
   variables:
     GIT_DEPTH: 9999999999999
@@ -15,7 +15,7 @@ unittests:
 translation:
   extends: .release
   stage: build
-  image: registry.gitlab.com/veloren/veloren-docker-ci/cache/quality:${CACHE_IMAGE_TAG}
+  image: registry.gitlab.com/veloren/ci-tools/cache/quality:${CACHE_IMAGE_TAG}
   tags: ["veloren/veloren", "check"]
   script:
     - ln -s /dockercache/target target;
@@ -36,7 +36,7 @@ translation:
 benchmarks:
   extends: .release
   stage: build
-  image: registry.gitlab.com/veloren/veloren-docker-ci/cache/bench:${CACHE_IMAGE_TAG}
+  image: registry.gitlab.com/veloren/ci-tools/cache/bench:${CACHE_IMAGE_TAG}
   tags: ["veloren/veloren", "check", "benchmark"]
   script:
     - unset DISABLE_GIT_LFS_CHECK;
@@ -59,7 +59,7 @@ benchmarks:
 coverage:
   extends: .release
   stage: build
-  image: registry.gitlab.com/veloren/veloren-docker-ci/cache/tarpaulin:${CACHE_IMAGE_TAG}
+  image: registry.gitlab.com/veloren/ci-tools/cache/tarpaulin:${CACHE_IMAGE_TAG}
   coverage: '/^\d+.\d+% coverage/'
   tags: ["veloren/veloren", "check"]
   script:

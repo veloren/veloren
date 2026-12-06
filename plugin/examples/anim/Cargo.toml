@@ -7,18 +7,9 @@ edition = "2024"
 
 [workspace.lints]
 
-[package.metadata.component]
-package = "component:anim"
-
-[package.metadata.component.target]
-path = "../../wit/veloren.wit"
-world = "animation-plugin"
-
-[package.metadata.component.dependencies]
-
 [dependencies]
-vek = "0.17.0"
-wit-bindgen-rt = "0.30.0"
+vek = "0.17.2"
+wit-bindgen = "0.63"
 
 [lib]
 crate-type = ["cdylib"]

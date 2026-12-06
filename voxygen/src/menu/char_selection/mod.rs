@@ -297,11 +297,10 @@ impl PlayState for CharSelectionState {
                                 {
                                     tracing::info!("plugin data {}", data.len());
                                     let mut client = self.client.borrow_mut();
-                                    let hash = client
-                                        .state()
-                                        .ecs()
+                                    let ecs = client.state().ecs();
+                                    let hash = ecs
                                         .write_resource::<PluginMgr>()
-                                        .cache_server_plugin(&global_state.config_dir, data);
+                                        .cache_server_plugin(&global_state.config_dir, data, ecs);
                                     match hash {
                                         Ok(hash) => {
                                             if client.plugin_received(hash) == 0 {

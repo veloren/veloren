@@ -21,7 +21,6 @@ use common_ecs::{Job, Origin, Phase, System};
 use common_net::{msg::ServerGeneral, sync::CompSyncPackage};
 use itertools::Either;
 use specs::{Entities, Join, LendJoin, Read, ReadExpect, ReadStorage, Write, WriteStorage};
-use vek::*;
 
 /// This system will send physics updates to the client
 #[derive(Default)]
@@ -479,21 +478,20 @@ impl<'a> System<'a> for Sys {
         let outcomes = outcomes.recv_all().collect::<Vec<_>>();
 
         // Sync outcomes
-        for (presence, pos, client) in (presences.maybe(), positions.maybe(), &clients).join() {
-            let is_near = |o_pos: Vec3<f32>| {
-                pos.zip_with(presence, |pos, presence| {
-                    pos.0.xy().distance_squared(o_pos.xy())
-                        < (presence.entity_view_distance.current() as f32
-                            * TerrainChunkSize::RECT_SIZE.x as f32)
-                            .powi(2)
-                })
+        for (presence, pos, client) in (&presences, positions.maybe(), &clients).join() {
+            let view_distance_squared = (presence.entity_view_distance.current() as f32
+                * TerrainChunkSize::RECT_SIZE.x as f32)
+                .powi(2);
+            let is_near = |outcome: &&Outcome| {
+                if let (Some(pos), Some(o_pos)) = (pos, outcome.get_pos()) {
+                    pos.0.xy().distance_squared(o_pos.xy()) < view_distance_squared
+                } else {
+                    // no distance information, send always
+                    true
+                }
             };
 
-            let outcomes = outcomes
-                .iter()
-                .filter(|o| o.get_pos().and_then(is_near).unwrap_or(true))
-                .cloned()
-                .collect::<Vec<_>>();
+            let outcomes = outcomes.iter().filter(is_near).cloned().collect::<Vec<_>>();
 
             if !outcomes.is_empty() {
                 client.send_fallible(ServerGeneral::Outcomes(outcomes));

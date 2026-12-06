@@ -180,6 +180,8 @@ pub struct PluginModule {
     plugin: PluginWrapper,
     store: Mutex<wasmtime::Store<WasiHostCtx>>,
     name: String,
+    /// Animation bodies by species name
+    bodies: HashMap<String, animation::Body>,
 }
 
 struct WasiHostCtx {
@@ -413,6 +415,7 @@ impl PluginModule {
             ecs,
             store: store.into(),
             name,
+            bodies: Default::default(),
         })
     }
 
@@ -485,19 +488,21 @@ impl PluginModule {
         })
     }
 
-    pub fn create_body(&mut self, bodytype: &str) -> Option<animation::Body> {
-        let store = self.store.get_mut().unwrap();
-        let bodytype = store.data().registered_bodies.get(bodytype).copied();
-        bodytype.and_then(|bd| self.plugin.create_body(store, bd))
-    }
-
-    pub fn update_skeleton(
+    pub fn skeleton(
         &mut self,
-        body: &animation::Body,
+        species: &str,
         dep: &types::Dependency,
         time: f32,
     ) -> Option<types::Skeleton> {
-        self.plugin
-            .update_skeleton(self.store.get_mut().unwrap(), *body, *dep, time)
+        let store = self.store.get_mut().unwrap();
+        let body = match self.bodies.entry_ref(species) {
+            hashbrown::hash_map::EntryRef::Occupied(e) => *e.get(),
+            hashbrown::hash_map::EntryRef::Vacant(e) => {
+                // create body upon first use
+                let index = *store.data().registered_bodies.get(species)?;
+                *e.insert(self.plugin.create_body(store, index)?)
+            },
+        };
+        self.plugin.update_skeleton(store, body, *dep, time)
     }
 }

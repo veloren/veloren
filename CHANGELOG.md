@@ -44,6 +44,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A 'particle chance' slider to control the amount of particles
 - An area kind where players can change battlemode: `/area_add name battlemode_change ...`
 - Toggle for the biome change popup
+- Overlay tint when game is paused
+- Sfx priority system; more important sfx can override less important ones
+- Added a "Remember password" option to the menu for securely storing login credentials on Linux
 
 ### Changed
 
@@ -61,6 +64,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Improved dual wielding animations
 - Complete inventory/bag redesign
 - Rewrote sprite rendering using voxel tracing (DDA). Large sprite view distances are now much faster, thanks to its fragment-limited nature.
+- Login UI now only asks for username and credentials when server asks for it
 
 ### Removed
 
@@ -77,6 +81,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Mounted NPC can now properly utilize their free will.
 - Fish no longer walk on land.
 - Panic related to lag spikes
+- Plugins now properly initialize on clients and don't abort during first download due to Outcome messages
 
 ## [0.18.0] - 2026-01-23
 

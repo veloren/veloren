@@ -17,23 +17,33 @@ use client::{
     addr::ConnectionArgs,
     error::{InitProtocolError, NetworkConnectError, NetworkError},
 };
-use client_init::{ClientInit, Error as InitError, Msg as InitMsg};
+use client_init::{ClientInit, Error as InitError, InitOutMsg};
 use common::{comp, event::UpdateCharacterMetadata};
 use common_base::span;
 use common_net::msg::ClientType;
 #[cfg(feature = "plugins")]
 use common_state::plugin::PluginMgr;
+use credentialstore::*;
 use i18n::{LocalizationGuard, LocalizationHandle, fluent_args};
 #[cfg(feature = "singleplayer")]
 use server::ServerInitStage;
 #[cfg(any(feature = "singleplayer", feature = "plugins"))]
 use specs::WorldExt;
 use std::{cell::RefCell, path::Path, rc::Rc, sync::Arc};
-use tokio::runtime;
+use tokio::{
+    runtime,
+    sync::mpsc,
+    time::{Duration, interval},
+};
 use tracing::error;
 use ui::{Event as MainMenuEvent, MainMenuUi};
 
 pub use ui::rand_bg_image_spec;
+
+pub enum CredentialResponse {
+    Status(CredentialStatus),
+    Password(Result<String, CredentialError>),
+}
 
 #[derive(Debug)]
 pub enum DetailedInitializationStage {
@@ -68,6 +78,10 @@ pub struct MainMenuState {
     main_menu_ui: MainMenuUi,
     init: InitState,
     scene: Scene,
+    secure_service: SecureService,
+    secure_service_rx: Option<mpsc::UnboundedReceiver<CredentialResponse>>,
+    secure_service_tx: Option<mpsc::Sender<String>>,
+    pending_credentials: Option<Credentials>,
 }
 
 impl MainMenuState {
@@ -77,6 +91,10 @@ impl MainMenuState {
             main_menu_ui: MainMenuUi::new(global_state),
             init: InitState::None,
             scene: Scene::new(global_state.window.renderer_mut()),
+            secure_service: SecureService::default(),
+            secure_service_rx: None,
+            secure_service_tx: None,
+            pending_credentials: None,
         }
     }
 }
@@ -108,6 +126,31 @@ impl PlayState for MainMenuState {
     fn tick(&mut self, global_state: &mut GlobalState, events: Vec<Event>) -> PlayStateResult {
         span!(_guard, "tick", "<MainMenuState as PlayState>::tick");
 
+        // Poll the credential store status to auto-fill password on unlock.
+        // Update UI on status changes.
+        if let Some(receiver) = &mut self.secure_service_rx
+            && let Some(transmitter) = &mut self.secure_service_tx
+        {
+            while let Ok(response) = receiver.try_recv() {
+                match response {
+                    CredentialResponse::Status(status) => {
+                        self.main_menu_ui.update_secure_service_status(status);
+                        if status == CredentialStatus::Ready
+                            && global_state.settings.interface.use_secure_service
+                        {
+                            let _ = transmitter.try_send(self.main_menu_ui.username());
+                        }
+                    },
+                    CredentialResponse::Password(Ok(password)) => {
+                        self.main_menu_ui.set_password(password)
+                    },
+                    CredentialResponse::Password(Err(error)) => {
+                        tracing::warn!(?error, "{error}")
+                    },
+                }
+            }
+        }
+
         // Pull in localizations
         let localized_strings = &global_state.i18n.read();
 
@@ -125,16 +168,12 @@ impl PlayState for MainMenuState {
                     Ok(Ok(())) => {
                         // Attempt login after the server is finished initializing
                         attempt_login(
-                            &mut global_state.info_message,
-                            "singleplayer".to_owned(),
-                            "".to_owned(),
                             ConnectionArgs::Mpsc(14004),
                             &mut self.init,
                             &global_state.tokio_runtime,
                             global_state.settings.language.send_to_server.then_some(
                                 global_state.settings.language.selected_language.clone(),
                             ),
-                            &global_state.i18n,
                             &global_state.config_dir,
                             global_state.args.client_type.0,
                         );
@@ -221,55 +260,115 @@ impl PlayState for MainMenuState {
         }
 
         // Poll client creation.
-        match self.init.client().and_then(|init| init.poll()) {
-            Some(InitMsg::Done(Ok(mut client))) => {
-                // load local plugins needed by the server
-                #[cfg(feature = "plugins")]
-                for path in client.take_local_plugins().drain(..) {
-                    if let Err(e) = client
-                        .state_mut()
-                        .ecs_mut()
-                        .write_resource::<PluginMgr>()
-                        .load_server_plugin(path)
-                    {
-                        tracing::error!(?e, "load local plugin");
+        if let Some(clientinit) = self.init.client() {
+            match clientinit.poll() {
+                Some(InitOutMsg::Done(Ok(mut client))) => {
+                    // Stop secure service tasks and save pending credentials.
+                    self.secure_service_rx = None;
+                    self.secure_service_tx = None;
+                    if let Some(credentials) = self.pending_credentials.take() {
+                        let service = self.secure_service.clone();
+                        global_state.tokio_runtime.spawn(async move {
+                            let _ = service
+                                .save(credentials)
+                                .await
+                                .map_err(|error| tracing::warn!(?error, "{error}"));
+                        });
                     }
-                }
-                // Register voxygen components / resources
-                crate::ecs::init(client.state_mut().ecs_mut());
-                self.init =
-                    InitState::Pipeline(Box::new(client), hud::PersistedHudState::default());
-            },
-            Some(InitMsg::Done(Err(e))) => {
-                self.init = InitState::None;
-                error!(?e, "Client Init failed raw error");
-                let e = get_client_init_msg_error(e, &global_state.i18n);
-                // Log error for possible additional use later or in case that the error
-                // displayed is cut of.
-                error!(?e, "Client Init failed");
-                global_state.info_message = Some(
-                    localized_strings
-                        .get_msg_ctx("main-login-client_init_failed", &i18n::fluent_args! {
-                            "init_fail_reason" => e
-                        })
-                        .into_owned(),
-                );
-            },
-            Some(InitMsg::IsAuthTrusted(auth_server)) => {
-                if global_state
-                    .settings
-                    .networking
-                    .trusted_auth_servers
-                    .contains(&auth_server)
-                {
-                    // Can't fail since we just polled it, it must be Some
-                    self.init.client().unwrap().auth_trust(auth_server, true);
-                } else {
-                    // Show warning that auth server is not trusted and prompt for approval
-                    self.main_menu_ui.auth_trust_prompt(auth_server);
-                }
-            },
-            None => {},
+                    // load local plugins needed by the server
+                    #[cfg(feature = "plugins")]
+                    for path in client.take_local_plugins().drain(..) {
+                        let ecs = client.state().ecs();
+                        if let Err(e) = ecs
+                            .write_resource::<PluginMgr>()
+                            .load_server_plugin(path, ecs)
+                        {
+                            tracing::error!(?e, "load local plugin");
+                        }
+                    }
+                    // Register voxygen components / resources
+                    crate::ecs::init(client.state_mut().ecs_mut());
+                    self.init =
+                        InitState::Pipeline(Box::new(client), hud::PersistedHudState::default());
+                },
+                Some(InitOutMsg::Done(Err(e))) => {
+                    self.init = InitState::None;
+                    error!(?e, "Client Init failed raw error");
+                    let e = get_client_init_msg_error(e, &global_state.i18n);
+                    // Stop secure service tasks.
+                    self.secure_service_rx = None;
+                    self.secure_service_tx = None;
+                    // Log error for possible additional use later or in case that the error
+                    // displayed is cut of.
+                    error!(?e, "Client Init failed");
+                    global_state.info_message = Some(
+                        localized_strings
+                            .get_msg_ctx("main-login-client_init_failed", &i18n::fluent_args! {
+                                "init_fail_reason" => e
+                            })
+                            .into_owned(),
+                    );
+                },
+                Some(InitOutMsg::IsAuthTrusted(auth_server)) => {
+                    if global_state
+                        .settings
+                        .networking
+                        .trusted_auth_servers
+                        .contains(&auth_server)
+                    {
+                        clientinit.auth_trust(auth_server, true);
+                    } else {
+                        // Show warning that auth server is not trusted and prompt for approval
+                        self.main_menu_ui.auth_trust_prompt(auth_server);
+                    }
+                },
+                Some(InitOutMsg::RequestCredentials(auth_server)) => {
+                    // Reset secure service state and start polling.
+                    if self.secure_service.is_supported()
+                        && let Some(auth_server) = auth_server.clone()
+                    {
+                        let service = self.secure_service.clone();
+                        let (command_tx, mut command_rx) = mpsc::channel::<String>(1);
+                        let (updates_tx, updates_rx) =
+                            mpsc::unbounded_channel::<CredentialResponse>();
+                        self.secure_service_rx = Some(updates_rx);
+                        self.secure_service_tx = Some(command_tx);
+                        global_state.tokio_runtime.spawn(async move {
+                            let mut interval = interval(Duration::from_secs(2));
+                            let mut request = String::new();
+                            let mut status = CredentialStatus::Disabled;
+                            while !updates_tx.is_closed() {
+                                tokio::select! {
+                                    _ = interval.tick() => {
+                                        let new_status = service.status().await;
+                                        if new_status != status {
+                                            status = new_status;
+                                            let _ = updates_tx.send(CredentialResponse::Status(status));
+                                        }
+                                    },
+                                    command = command_rx.recv() => {
+                                        match command {
+                                            Some(username) => {
+                                                if request != username {
+                                                    let password = service.load(auth_server.clone(), username.clone()).await;
+                                                    if password.is_ok() {
+                                                        request = username;
+                                                    }
+                                                    let _ = updates_tx.send(CredentialResponse::Password(password));
+                                                }
+                                            },
+                                            None => break,
+                                        }
+                                    }
+                                }
+                            }
+                        });
+                    }
+
+                    self.main_menu_ui.credentials_prompt(auth_server);
+                },
+                None => {},
+            }
         }
 
         // Tick the client to keep the connection alive if we are waiting on pipelines
@@ -313,11 +412,13 @@ impl PlayState for MainMenuState {
                                 {
                                     tracing::info!("plugin data {}", data.len());
                                     if let InitState::Pipeline(client, _) = &mut self.init {
-                                        let hash = client
-                                            .state()
-                                            .ecs()
-                                            .write_resource::<PluginMgr>()
-                                            .cache_server_plugin(&global_state.config_dir, data);
+                                        let ecs = client.state().ecs();
+                                        let hash =
+                                            ecs.write_resource::<PluginMgr>().cache_server_plugin(
+                                                &global_state.config_dir,
+                                                data,
+                                                ecs,
+                                            );
                                         match hash {
                                             Ok(hash) => {
                                                 if client.plugin_received(hash) == 0 {
@@ -405,16 +506,11 @@ impl PlayState for MainMenuState {
             .maintain(global_state, global_state.clock.real_dt())
         {
             match event {
-                MainMenuEvent::LoginAttempt {
-                    username,
-                    password,
-                    server_address,
-                } => {
+                MainMenuEvent::LoginAttempt { server_address } => {
                     let net_settings = &mut global_state.settings.networking;
                     let use_srv = net_settings.use_srv;
                     let use_quic = net_settings.use_quic;
                     let validate_tls = net_settings.validate_tls;
-                    net_settings.username.clone_from(&username);
                     net_settings.default_server.clone_from(&server_address);
                     if !server_address.is_empty() && !net_settings.servers.contains(&server_address)
                     {
@@ -444,9 +540,6 @@ impl PlayState for MainMenuState {
                         }
                     };
                     attempt_login(
-                        &mut global_state.info_message,
-                        username,
-                        password,
                         connection_args,
                         &mut self.init,
                         &global_state.tokio_runtime,
@@ -455,12 +548,14 @@ impl PlayState for MainMenuState {
                             .language
                             .send_to_server
                             .then_some(global_state.settings.language.selected_language.clone()),
-                        &global_state.i18n,
                         &global_state.config_dir,
                         global_state.args.client_type.0,
                     );
                 },
                 MainMenuEvent::CancelLoginAttempt => {
+                    // Stop secure service tasks.
+                    self.secure_service_rx = None;
+                    self.secure_service_tx = None;
                     // init contains InitState::Client(ClientInit), which spawns a thread which
                     // contains a TcpStream::connect() call This call is
                     // blocking TODO fix when the network rework happens
@@ -532,6 +627,40 @@ impl PlayState for MainMenuState {
                         .client()
                         .map(|init| init.auth_trust(auth_server, trust));
                 },
+                MainMenuEvent::CredentialsProvided(auth_server, credentials) => {
+                    // Once we provided Credentials, store the Server settings and username.
+                    // Keep pending credentials to save them on successful login.
+                    let net_settings = &mut global_state.settings.networking;
+
+                    self.pending_credentials = if global_state.settings.interface.use_secure_service
+                        && let Some(auth_server) = auth_server.as_ref()
+                        && let Ok(client::Credentials::UsernamePassword(username, password)) =
+                            credentials.as_ref()
+                    {
+                        Some(Credentials {
+                            auth_server: auth_server.clone(),
+                            username: username.clone(),
+                            password: password.clone(),
+                        })
+                    } else {
+                        None
+                    };
+
+                    let _ = credentials.as_ref().map(|credentials| {
+                        let username = match credentials {
+                            client::Credentials::Username(username) => username,
+                            client::Credentials::UsernamePassword(username, _) => username,
+                        };
+                        net_settings.username.clone_from(username);
+                    });
+                    global_state
+                        .settings
+                        .save_to_file_warn(&global_state.config_dir);
+
+                    self.init
+                        .client()
+                        .map(|init| init.provide_credentials(auth_server, credentials));
+                },
                 MainMenuEvent::DeleteServer { server_index } => {
                     let net_settings = &mut global_state.settings.networking;
                     net_settings.servers.remove(server_index);
@@ -539,6 +668,20 @@ impl PlayState for MainMenuState {
                     global_state
                         .settings
                         .save_to_file_warn(&global_state.config_dir);
+                },
+                MainMenuEvent::UseSecureService(enabled) => {
+                    global_state.settings.interface.use_secure_service = enabled;
+                    global_state
+                        .settings
+                        .save_to_file_warn(&global_state.config_dir);
+                    // Load credentials immediately when "Remember password" is enabled. Calls with
+                    // the same values will be rejected inside the task and the queue is limited.
+                    if enabled
+                        && let Some(transmitter) = &mut self.secure_service_tx
+                        && let Err(error) = transmitter.try_send(self.main_menu_ui.username())
+                    {
+                        tracing::warn!(?error, "Credential store is overloaded")
+                    }
                 },
             }
         }
@@ -619,6 +762,9 @@ pub(crate) fn get_client_msg_error(
         Error::TooManyPlayers => localization.get_msg("main-login-server_full").into(),
         Error::AuthServerNotTrusted => localization
             .get_msg("main-login-untrusted_auth_server")
+            .into(),
+        Error::CredentialsNotProvided => localization
+            .get_msg("main-login-credentials_not_provided")
             .into(),
         Error::ServerTimeout => localization.get_msg("main-login-timeout").into(),
         Error::ServerShutdown => localization.get_msg("main-login-server_shut_down").into(),
@@ -717,46 +863,17 @@ fn get_client_init_msg_error(
 }
 
 fn attempt_login(
-    info_message: &mut Option<String>,
-    username: String,
-    password: String,
     connection_args: ConnectionArgs,
     init: &mut InitState,
     runtime: &Arc<runtime::Runtime>,
     locale: Option<String>,
-    localized_strings: &LocalizationHandle,
     config_dir: &Path,
     client_type: ClientType,
 ) {
-    let localization = localized_strings.read();
-    if let Err(err) = comp::Player::alias_validate(&username) {
-        match err {
-            comp::AliasError::ForbiddenCharacters => {
-                *info_message = Some(
-                    localization
-                        .get_msg("main-login-username_bad_characters")
-                        .into_owned(),
-                );
-            },
-            comp::AliasError::TooLong => {
-                *info_message = Some(
-                    localization
-                        .get_msg_ctx("main-login-username_too_long", &i18n::fluent_args! {
-                            "max_len" => comp::MAX_ALIAS_LEN
-                        })
-                        .into_owned(),
-                );
-            },
-        }
-        return;
-    }
-
     // Don't try to connect if there is already a connection in progress.
     if let InitState::None = init {
         *init = InitState::Client(ClientInit::new(
             connection_args,
-            username,
-            password,
             Arc::clone(runtime),
             locale,
             config_dir,

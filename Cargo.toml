@@ -22,6 +22,7 @@ members = [
     "server-cli",
     "voxygen",
     "voxygen/anim",
+    "voxygen/credentialstore",
     "voxygen/egui",
     "voxygen/i18n-helpers",
     "world",
@@ -177,7 +178,7 @@ criterion = { version = "0.8", default-features = false, features = [
 ] }
 crossbeam-channel = { version = "0.5.15" }
 crossbeam-utils = { version = "0.8.7" }
-enum-map = { version = "2.4" }
+enum-map = { version = "3.0" }
 enumset = "1.1.3"
 futures-util = { version = "0.3.7", default-features = false }
 fxhash = { version = "0.2.1" }
@@ -193,7 +194,7 @@ hex = "0.4.3"
 inline_tweak = { version = "1.0.8" }
 image = { version = "0.25", default-features = false, features = ["png"] }
 itertools = { version = "0.14" }
-kiddo = "5"
+kiddo = { version = "6", default-features = false, features = ["multi-threaded"] }
 lazy_static = "1.4.0"
 mimalloc = "0.1"
 noise = { version = "0.9", default-features = false }
@@ -248,5 +249,3 @@ specs = { git = "https://github.com/amethyst/specs.git", rev = "4e2da1df29ee840b
 # wgpu-core = { path = "../wgpu/wgpu-core" }
 # wgpu-types = { path = "../wgpu/wgpu-types" }
 # naga = { path = "../wgpu/naga" }
-
-

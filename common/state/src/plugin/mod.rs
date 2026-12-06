@@ -20,6 +20,7 @@ use self::{
 };
 
 use sha2::Digest;
+use specs::WorldExt;
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct PluginData {
@@ -168,29 +169,16 @@ impl Plugin {
     /// Get the data of this plugin
     pub fn data_buf(&self) -> &[u8] { &self.data_buf }
 
-    pub fn create_body(&mut self, name: &str) -> Option<module::Body> {
-        let mut result = None;
-        self.modules.iter_mut().for_each(|module| {
-            if let Some(body) = module.create_body(name) {
-                result = Some(body);
-            }
-        });
-        result
-    }
-
-    pub fn update_skeleton(
+    /// Skeleton of a body for this species
+    pub fn skeleton(
         &mut self,
-        body: &module::Body,
+        species: &str,
         dep: &module::Dependency,
         time: f32,
     ) -> Option<module::Skeleton> {
-        let mut result = None;
-        self.modules.iter_mut().for_each(|module| {
-            if let Some(skel) = module.update_skeleton(body, dep, time) {
-                result = Some(skel);
-            }
-        });
-        result
+        self.modules
+            .iter_mut()
+            .find_map(|module| module.skeleton(species, dep, time))
     }
 }
 
@@ -269,10 +257,27 @@ impl PluginMgr {
     }
 
     /// Add a plugin received from the server
-    pub fn load_server_plugin(&mut self, path: PathBuf) -> Result<PluginHash, PluginError> {
-        Plugin::from_path(path.clone()).map(|plugin| {
+    pub fn load_server_plugin(
+        &mut self,
+        path: PathBuf,
+        ecs: &specs::World,
+    ) -> Result<PluginHash, PluginError> {
+        Plugin::from_path(path.clone()).map(|mut plugin| {
             if let Err(e) = common::assets::register_tar(path.clone()) {
                 error!("Plugin {:?} tar error {e:?}", path.as_path());
+            }
+            // Plugins from the asset directory already handled load_event in State::new
+            // create a mutable temporary EcsWorld copy
+            let ecs_world = EcsWorld {
+                entities: &ecs.entities(),
+                health: ecs.read_component().into(),
+                uid: ecs.read_component().into(),
+                id_maps: &ecs.read_resource::<common::uid::IdMaps>().into(),
+                player: ecs.read_component().into(),
+            };
+            let mode = *ecs.read_resource::<common::resources::GameMode>();
+            if let Err(e) = plugin.load_event(&ecs_world, mode) {
+                error!(?e, "Failed to run server plugin init");
             }
             let hash = plugin.hash;
             self.plugins.push(plugin);
@@ -284,9 +289,10 @@ impl PluginMgr {
         &mut self,
         base_dir: &Path,
         data: Vec<u8>,
+        ecs: &specs::World,
     ) -> Result<PluginHash, PluginError> {
         let path = store_server_plugin(base_dir, data).map_err(PluginError::Io)?;
-        self.load_server_plugin(path)
+        self.load_server_plugin(path, ecs)
     }
 
     /// list all registered plugins
@@ -332,29 +338,15 @@ impl PluginMgr {
         result
     }
 
-    pub fn create_body(&mut self, name: &str) -> Option<module::Body> {
-        let mut result = None;
-        self.plugins.iter_mut().for_each(|plugin| {
-            if let Some(body) = plugin.create_body(name) {
-                result = Some(body);
-            }
-        });
-        result
-    }
-
-    pub fn update_skeleton(
+    pub fn skeleton(
         &mut self,
-        body: &module::Body,
+        species: &str,
         dep: &module::Dependency,
         time: f32,
     ) -> Option<module::Skeleton> {
-        let mut result = None;
-        self.plugins.iter_mut().for_each(|plugin| {
-            if let Some(skeleton) = plugin.update_skeleton(body, dep, time) {
-                result = Some(skeleton);
-            }
-        });
-        result
+        self.plugins
+            .iter_mut()
+            .find_map(|plugin| plugin.skeleton(species, dep, time))
     }
 }
 
