@@ -1681,7 +1681,8 @@ impl<V: RectRasterableVol> Terrain<V> {
                 Some((rpos, pos, self.chunks.get(&pos)?))
             })
             .take(self.chunks.len())
-            .filter(|(_, _, c)| c.visible.is_visible())
+            // Skip chunk if it's not visible or has no sprites
+            .filter(|(_, _, c)| c.visible.is_visible() && c.sprite_instances[0].0.count() > 0)
             .collect();
         chunks.sort_by_cached_key(|(_, pos, _)| OrderedFloat(get_depth(pos.as_())));
 
@@ -1696,11 +1697,6 @@ impl<V: RectRasterableVol> Terrain<V> {
         let mut is_near = true;
 
         for (rpos, pos, chunk) in &chunks {
-            // Skip chunk if it has no sprites
-            if chunk.sprite_instances[0].0.count() == 0 {
-                return;
-            }
-
             let chunk_center = pos.map2(chunk_size, |e, sz| (e as f32 + 0.5) * sz);
             let focus_dist_sqrd = Vec2::from(focus_pos).distance_squared(chunk_center);
             let dist_sqrd = Aabr {
