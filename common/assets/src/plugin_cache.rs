@@ -1,12 +1,51 @@
-use std::{path::PathBuf, sync::RwLock};
+use hashbrown::HashSet;
+use std::{cell::Cell, path::PathBuf, sync::RwLock};
 
 use super::{ASSETS_PATH, Concatenate, fs::FileSystem};
 use assets_manager::{
     Asset, AssetCache, BoxedError, Storable,
     asset::DirLoadable,
     hot_reloading::EventSender,
-    source::{FileContent, Source, Tar},
+    source::{DirEntry, FileContent, Source, Tar},
 };
+
+thread_local! {
+    /// Ids are only looked up in the filesystem (when loading the filesystem part of a combined asset).
+    ///
+    /// This flag avoids a second filesystem only cache (which complicates future hot-reloading),
+    /// but prevents adding the first plugin's content twice
+    /// Given two plugins A and B and the content file [a] and [b], which is not present in the game's assets directory:
+    ///
+    /// CombinedSource::read returns the first of read_multiple which collects the content from the filesystem and every plugin;
+    /// CombinedCache::combine then combines these results:
+    /// 1. filesystem load, falls back to A -> [a] (prevented by this flag)
+    /// 2. concatenate A -> [a, a]
+    /// 3. concatenate B -> [a, a, b]
+    /// The correct result would be [a, b]
+    /// This problem is only visible on Vec not on maps
+    static FILESYSTEM_ONLY: Cell<bool> = const { Cell::new(false) };
+}
+
+/// Subset of `std::mem::DropGuard`.
+// TODO: replace with `std::mem::DropGuard` once the toolchain becomes 1.100+
+struct DropGuard<T: Copy, F: FnMut(T)>(T, F);
+
+impl<T: Copy, F: FnMut(T)> DropGuard<T, F> {
+    #[must_use]
+    fn new(inner: T, f: F) -> Self { Self(inner, f) }
+}
+
+impl<T: Copy, F: FnMut(T)> Drop for DropGuard<T, F> {
+    fn drop(&mut self) { (self.1)(self.0) }
+}
+
+/// execute a function with the FILESYSTEM_ONLY flag active
+fn filesystem_only<T>(f: impl FnOnce() -> T) -> T {
+    let _reset = DropGuard::new(FILESYSTEM_ONLY.replace(true), |previous| {
+        FILESYSTEM_ONLY.set(previous)
+    });
+    f()
+}
 
 struct PluginEntry {
     path: PathBuf,
@@ -80,6 +119,9 @@ impl CombinedSource {
 
 impl Source for CombinedSource {
     fn read(&self, id: &str, ext: &str) -> std::io::Result<FileContent<'_>> {
+        if FILESYSTEM_ONLY.get() {
+            return self.fs.read(id, ext);
+        }
         // We could shortcut on fs if we dont check for conflicts
         let mut entries = self.read_multiple(id, ext);
         if entries.is_empty() {
@@ -95,16 +137,32 @@ impl Source for CombinedSource {
         }
     }
 
-    fn read_dir(
-        &self,
-        id: &str,
-        f: &mut dyn FnMut(assets_manager::source::DirEntry),
-    ) -> std::io::Result<()> {
-        // TODO: We should combine the sources, but this isn't used in veloren
-        self.fs.read_dir(id, f)
+    fn read_dir(&self, id: &str, f: &mut dyn FnMut(DirEntry)) -> std::io::Result<()> {
+        if FILESYSTEM_ONLY.get() {
+            return self.fs.read_dir(id, f);
+        }
+        let mut seen = HashSet::new();
+        let mut list = |entry: DirEntry| {
+            let key = match entry {
+                DirEntry::File(id, ext) => (id.to_owned(), Some(ext.to_owned())),
+                DirEntry::Directory(id) => (id.to_owned(), None),
+            };
+            // only report an entry once
+            if seen.insert(key) {
+                f(entry);
+            }
+        };
+        let mut result = self.fs.read_dir(id, &mut list);
+        for plugin in self.plugin_list.read().unwrap().iter() {
+            if plugin.cache.source().read_dir(id, &mut list).is_ok() {
+                // replace previous error with success
+                result = Ok(());
+            }
+        }
+        result
     }
 
-    fn exists(&self, entry: assets_manager::source::DirEntry) -> bool {
+    fn exists(&self, entry: DirEntry) -> bool {
         self.fs.exists(entry)
             || self
                 .plugin_list
@@ -137,7 +195,7 @@ impl CombinedCache {
         cache: &AssetCache,
         mut load_from: impl FnMut(&AssetCache) -> Result<T, assets_manager::Error>,
     ) -> Result<T, assets_manager::Error> {
-        let mut result = load_from(cache);
+        let mut result = filesystem_only(|| load_from(cache));
         // Report a severe error from the filesystem asset even if later overwritten by
         // an Ok value from a plugin
         if let Err(ref fs_error) = result {

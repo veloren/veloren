@@ -82,6 +82,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Fish no longer walk on land.
 - Panic related to lag spikes
 - Plugins now properly initialize on clients and don't abort during first download due to Outcome messages
+- Plugin to player message sending and many plugin loading fixes
 
 ## [0.18.0] - 2026-01-23
 
