@@ -235,6 +235,8 @@ const NAMETAG_DMG_TIME: f32 = 60.0;
 const NAMETAG_DMG_RANGE: f32 = 120.0;
 /// Range to display speech-bubbles at
 const SPEECH_BUBBLE_RANGE: f32 = NAMETAG_RANGE;
+/// Range at which speech-bubble text is visible
+const SPEECH_BUBBLE_TEXT_RANGE: f32 = 30.0;
 const EXP_FLOATER_LIFETIME: f32 = 2.0;
 const EXP_ACCUMULATION_DURATION: f32 = 0.5;
 
@@ -2383,22 +2385,9 @@ impl Hud {
 
             let speech_bubbles = &self.speech_bubbles;
             let my_stats = stats.get(me);
-            // Render overhead name tags and health bars
-            for (
-                entity,
-                pos,
-                info,
-                bubble,
-                _,
-                _,
-                health,
-                _,
-                scale,
-                body,
-                hpfl,
-                in_group,
-                character_activity,
-            ) in (
+            // Render overhead name tags and health bars, overlayed based on distance from
+            // the camera
+            let mut overheads: Vec<_> = (
                 &entities,
                 &pos,
                 interpolated.maybe(),
@@ -2442,6 +2431,8 @@ impl Hud {
                     )| {
                         // Use interpolated position if available
                         let pos = interpolated.map_or(pos.0, |i| i.pos);
+                        let height_offset = body.height() * scale.map_or(1.0, |s| s.0) + 0.5;
+                        let ingame_pos = pos + Vec3::unit_z() * height_offset;
                         let in_group = client.group_members().contains_key(uid);
                         let is_me = entity == me;
                         let dist_sqr = pos.distance_squared(player_pos);
@@ -2502,18 +2493,24 @@ impl Hud {
                         } else {
                             None
                         };
+                        // Render speech bubble text if near the player
+                        let bubble_text = bubble.is_some()
+                            && (is_me || dist_sqr < SPEECH_BUBBLE_TEXT_RANGE.powi(2));
+
+                        // Render overhead elements based on distance from camera
+                        let cam_pos = camera.dependents().cam_pos;
+                        let focus_off = camera.get_focus_pos().map(f32::trunc);
+                        let cam_dist_sqr = ingame_pos.distance_squared(cam_pos + focus_off);
+
                         (info.is_some() || bubble.is_some()).then_some({
                             (
+                                cam_dist_sqr,
                                 entity,
-                                pos,
+                                ingame_pos,
                                 info,
                                 bubble,
-                                stats,
-                                skill_set,
+                                bubble_text,
                                 health,
-                                buffs,
-                                scale,
-                                body,
                                 hpfl,
                                 in_group,
                                 character_activity,
@@ -2521,14 +2518,27 @@ impl Hud {
                         })
                     },
                 )
+                .collect();
+
+            overheads.sort_by(|a, b| b.0.total_cmp(&a.0));
+
+            for (
+                _,
+                entity,
+                ingame_pos,
+                info,
+                bubble,
+                bubble_text,
+                health,
+                hpfl,
+                in_group,
+                character_activity,
+            ) in overheads
             {
                 let overhead_id = overhead_walker.next(
                     &mut self.ids.overheads,
                     &mut ui_widgets.widget_id_generator(),
                 );
-
-                let height_offset = body.height() * scale.map_or(1.0, |s| s.0) + 0.5;
-                let ingame_pos = pos + Vec3::unit_z() * height_offset;
 
                 let interaction_options =
                     entity_interactables
@@ -2567,6 +2577,7 @@ impl Hud {
                 overhead::Overhead::new(
                     info,
                     bubble,
+                    bubble_text,
                     in_group,
                     self.pulse,
                     interaction_options,
@@ -2713,6 +2724,7 @@ impl Hud {
                 overhead::Overhead::new(
                     None,
                     Some(bubble),
+                    true,
                     false,
                     self.pulse,
                     Vec::new(),

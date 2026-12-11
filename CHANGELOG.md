@@ -47,6 +47,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Overlay tint when game is paused
 - Sfx priority system; more important sfx can override less important ones
 - Added a "Remember password" option to the menu for securely storing login credentials on Linux
+- Speech bubble text now fades off based on distance from player.
 
 ### Changed
 
@@ -83,6 +84,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Panic related to lag spikes
 - Plugins now properly initialize on clients and don't abort during first download due to Outcome messages
 - Plugin to player message sending and many plugin loading fixes
+- Speech bubbles are now overlayed on screen based on distance from camera.
 
 ## [0.18.0] - 2026-01-23
 
