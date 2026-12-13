@@ -189,3 +189,4 @@ hud-settings-cloud_rendering_mode-flat = Plano
 hud-settings-particle-chance = Probabilidad de Partículas
 hud-settings-biome_change_popups = Ventanas emergentes de cambios en biomas
 hud-settings-compact_item_slots = Espacios para objetos compactos
+hud-settings-pause_menu_overlay_opacity = Opacidad del menú de pausa (superpuesto)
