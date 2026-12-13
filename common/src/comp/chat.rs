@@ -350,7 +350,7 @@ pub struct SpeechBubble {
 
 impl SpeechBubble {
     /// Default duration in seconds of speech bubbles
-    pub const DEFAULT_DURATION: f64 = 5.0;
+    pub const DEFAULT_DURATION: f64 = 7.0;
 
     pub fn new(content: Content, icon: SpeechBubbleType) -> Self {
         let timeout = Instant::now() + Duration::from_secs_f64(SpeechBubble::DEFAULT_DURATION);

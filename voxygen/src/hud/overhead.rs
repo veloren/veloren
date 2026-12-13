@@ -93,6 +93,7 @@ pub fn decayed_health_displayed(health: &Health) -> bool {
 pub struct Overhead<'a> {
     info: Option<Info<'a>>,
     bubble: Option<&'a SpeechBubble>,
+    bubble_text: bool,
     in_group: bool,
     pulse: f32,
     interaction_options: Vec<(GameInput, String)>,
@@ -111,6 +112,7 @@ impl<'a> Overhead<'a> {
     pub fn new(
         info: Option<Info<'a>>,
         bubble: Option<&'a SpeechBubble>,
+        bubble_text: bool,
         in_group: bool,
         pulse: f32,
         interaction_options: Vec<(GameInput, String)>,
@@ -123,6 +125,7 @@ impl<'a> Overhead<'a> {
         Self {
             info,
             bubble,
+            bubble_text,
             in_group,
             pulse,
             interaction_options,
@@ -583,7 +586,11 @@ impl Widget for Overhead<'_> {
         // Speech bubble
         if let Some(bubble) = self.bubble {
             let dark_mode = self.global_state.settings.interface.speech_bubble_dark_mode;
-            let bubble_contents: String = self.i18n.get_content(bubble.content());
+            let bubble_contents: String = if self.bubble_text {
+                self.i18n.get_content(bubble.content())
+            } else {
+                "···".to_string()
+            };
             let (text_color, shadow_color) = bubble_color(bubble, dark_mode);
             let mut text = Text::new(&bubble_contents)
                 .color(text_color)
@@ -598,6 +605,28 @@ impl Widget for Overhead<'_> {
             {
                 text = text.w(MAX_BUBBLE_WIDTH);
             }
+
+            // Move text to front (conrod depth is lowest first; not a z-index)
+            text.depth(-1.0).set(state.ids.speech_bubble_text, ui);
+
+            let mut text_shadow = Text::new(&bubble_contents)
+                .color(shadow_color)
+                .font_id(self.fonts.cyri.conrod_id)
+                .font_size(18)
+                .x_relative_to(state.ids.speech_bubble_text, 1.0)
+                .y_relative_to(state.ids.speech_bubble_text, -1.0)
+                .parent(id);
+
+            if let Some(w) = text_shadow.get_w(ui)
+                && w > MAX_BUBBLE_WIDTH
+            {
+                text_shadow = text_shadow.w(MAX_BUBBLE_WIDTH);
+            }
+
+            text_shadow
+                .depth(0.0)
+                .set(state.ids.speech_bubble_shadow, ui);
+
             Image::new(if dark_mode {
                 self.imgs.dark_bubble_top_left
             } else {
@@ -698,22 +727,6 @@ impl Widget for Overhead<'_> {
             }
             .set(state.ids.speech_bubble_tail, ui);
 
-            let mut text_shadow = Text::new(&bubble_contents)
-                .color(shadow_color)
-                .font_id(self.fonts.cyri.conrod_id)
-                .font_size(18)
-                .x_relative_to(state.ids.speech_bubble_text, 1.0)
-                .y_relative_to(state.ids.speech_bubble_text, -1.0)
-                .parent(id);
-            // Move text to front (conrod depth is lowest first; not a z-index)
-            text.depth(text_shadow.get_depth() - 1.0)
-                .set(state.ids.speech_bubble_text, ui);
-            if let Some(w) = text_shadow.get_w(ui)
-                && w > MAX_BUBBLE_WIDTH
-            {
-                text_shadow = text_shadow.w(MAX_BUBBLE_WIDTH);
-            }
-            text_shadow.set(state.ids.speech_bubble_shadow, ui);
             let icon = if self.global_state.settings.interface.speech_bubble_icon {
                 bubble_icon(bubble, self.imgs)
             } else {
