@@ -3,8 +3,8 @@ ComboMelee2(
         (
             melee_constructor: (
                 kind: Bash(
-                    damage: 16,
-                    poise: 40,
+                    damage: 14,
+                    poise: 20,
                     knockback: 10,
                     energy_regen: 0,
                 ),
