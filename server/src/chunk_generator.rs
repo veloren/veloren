@@ -70,7 +70,13 @@ impl ChunkGenerator {
         slowjob_pool.spawn("CHUNK_GENERATOR", move || {
             let index = index.as_index_ref();
             let payload = world
-                .generate_chunk(index, key, rtsim_resources, || cancel.load(Ordering::Relaxed), Some(time))
+                .generate_chunk(
+                    index,
+                    key,
+                    rtsim_resources,
+                    || cancel.load(Ordering::Relaxed),
+                    Some(time),
+                )
                 // FIXME: Since only the first entity who cancels a chunk is notified, we end up
                 // delaying chunk re-requests for up to 3 seconds for other clients, which isn't
                 // great.  We *could* store all the other requesting clients here, but it could

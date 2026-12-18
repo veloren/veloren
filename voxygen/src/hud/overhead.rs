@@ -281,7 +281,8 @@ impl Widget for Overhead<'_> {
             }
             // Name
             Text::new(name.as_deref().unwrap_or(""))
-                //Text::new(&format!("{} [{:?}]", name, combat_rating)) // <- Uncomment to debug combat ratings
+                //Text::new(&format!("{} [{:?}]", name, combat_rating)) // <- Uncomment to debug
+                // combat ratings
                 .font_id(self.fonts.cyri.conrod_id)
                 .font_size(font_size)
                 .color(Color::Rgba(0.0, 0.0, 0.0, 1.0))
@@ -289,7 +290,8 @@ impl Widget for Overhead<'_> {
                 .parent(id)
                 .set(state.ids.name_bg, ui);
             Text::new(name.as_deref().unwrap_or(""))
-                //Text::new(&format!("{} [{:?}]", name, combat_rating)) // <- Uncomment to debug combat ratings
+                //Text::new(&format!("{} [{:?}]", name, combat_rating)) // <- Uncomment to debug
+                // combat ratings
                 .font_id(self.fonts.cyri.conrod_id)
                 .font_size(font_size)
                 .color(if self.in_group {
@@ -314,12 +316,16 @@ impl Widget for Overhead<'_> {
                     let crit_hp_color: Color = Color::Rgba(0.93, 0.59, 0.03, hp_ani);
                     let decayed_health = f64::from(1.0 - health.maximum() / health.base_max());
                     // Background
-                    Image::new(if self.in_group {self.imgs.health_bar_group_bg} else {self.imgs.enemy_health_bg})
-                        .w_h(84.0 * BARSIZE, 10.0 * BARSIZE)
-                        .x_y(0.0, MANA_BAR_Y + 6.5) //-25.5)
-                        .color(Some(Color::Rgba(0.1, 0.1, 0.1, 0.8)))
-                        .parent(id)
-                        .set(state.ids.health_bar_bg, ui);
+                    Image::new(if self.in_group {
+                        self.imgs.health_bar_group_bg
+                    } else {
+                        self.imgs.enemy_health_bg
+                    })
+                    .w_h(84.0 * BARSIZE, 10.0 * BARSIZE)
+                    .x_y(0.0, MANA_BAR_Y + 6.5) //-25.5)
+                    .color(Some(Color::Rgba(0.1, 0.1, 0.1, 0.8)))
+                    .parent(id)
+                    .set(state.ids.health_bar_bg, ui);
 
                     // % HP Filling
                     let size_factor = (hp_percentage / 100.0) * BARSIZE;
@@ -405,12 +411,16 @@ impl Widget for Overhead<'_> {
                     }
 
                     // Foreground
-                    Image::new(if self.in_group {self.imgs.health_bar_group} else {self.imgs.enemy_health})
-                .w_h(84.0 * BARSIZE, 10.0 * BARSIZE)
-                .x_y(0.0, MANA_BAR_Y + 6.5) //-25.5)
-                .color(Some(Color::Rgba(1.0, 1.0, 1.0, 0.99)))
-                .parent(id)
-                .set(state.ids.health_bar_fg, ui);
+                    Image::new(if self.in_group {
+                        self.imgs.health_bar_group
+                    } else {
+                        self.imgs.enemy_health
+                    })
+                    .w_h(84.0 * BARSIZE, 10.0 * BARSIZE)
+                    .x_y(0.0, MANA_BAR_Y + 6.5) //-25.5)
+                    .color(Some(Color::Rgba(1.0, 1.0, 1.0, 0.99)))
+                    .parent(id)
+                    .set(state.ids.health_bar_fg, ui);
 
                     if let Some(combat_rating) = combat_rating {
                         let indicator_col = cr_color(combat_rating);
@@ -733,11 +743,11 @@ impl Widget for Overhead<'_> {
                 self.imgs.nothing
             };
             Image::new(icon)
-                    .w_h(16.0, 16.0)
-                    .top_left_with_margin_on(state.ids.speech_bubble_text, -16.0)
-                    // TODO: Figure out whether this should be parented.
-                    // .parent(id)
-                    .set(state.ids.speech_bubble_icon, ui);
+                .w_h(16.0, 16.0)
+                .top_left_with_margin_on(state.ids.speech_bubble_text, -16.0)
+                // TODO: Figure out whether this should be parented.
+                // .parent(id)
+                .set(state.ids.speech_bubble_icon, ui);
         }
     }
 }

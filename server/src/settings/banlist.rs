@@ -346,7 +346,9 @@ mod v1 {
         }
 
         pub fn performed_by_role(&self) -> Role {
-            self.info.as_ref().map(|info| info.performed_by_role)
+            self.info
+                .as_ref()
+                .map(|info| info.performed_by_role)
                 // We know all legacy bans were performed by an admin, since we had no other roles
                 // at the time.
                 .unwrap_or(Role::Admin)
@@ -719,7 +721,9 @@ mod v2 {
         }
 
         pub fn performed_by_role(&self) -> Role {
-            self.info.as_ref().map(|info| info.performed_by_role)
+            self.info
+                .as_ref()
+                .map(|info| info.performed_by_role)
                 // We know all legacy bans were performed by an admin, since we had no other roles
                 // at the time.
                 .unwrap_or(Role::Admin)
@@ -1388,7 +1392,8 @@ mod v2 {
                             banlist.apply_ip_ban_record(ip, ip_ban_record, overwrite, now)
                         })
                         // Only submit edit if one of these had an effect.
-                        .or(ban_effect).map(|_| None)
+                        .or(ban_effect)
+                        .map(|_| None)
                     },
                     BanOperation::UnbanIp { info, uuid } => {
                         let ip = banlist

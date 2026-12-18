@@ -170,7 +170,8 @@ impl TrailMgr {
             let mut big_mesh = Mesh::new();
             self.entity_meshes
                 .values()
-                // If any of the vertices in a mesh are non-zero, upload the entire mesh for the entity
+                // If any of the vertices in a mesh are non-zero, upload the entire mesh for the
+                // entity
                 .filter(|(mesh, _)| mesh.iter().any(|vert| *vert != TrailVertex::zero()))
                 .for_each(|(mesh, _)| big_mesh.push_mesh(mesh));
 

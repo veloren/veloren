@@ -164,12 +164,12 @@ impl Sys {
                 {
                     for area in comp_can_build.build_areas.iter() {
                         if let Some(old_block) = build_areas
-                                .areas()
-                                .get(*area)
-                                // TODO: Make this an exclusive check on the upper bound of the AABB
-                                // Vek defaults to inclusive which is not optimal
-                                .filter(|aabb| aabb.contains_point(pos))
-                                .and_then(|_| terrain.get(pos).ok())
+                            .areas()
+                            .get(*area)
+                            // TODO: Make this an exclusive check on the upper bound of the AABB
+                            // Vek defaults to inclusive which is not optimal
+                            .filter(|aabb| aabb.contains_point(pos))
+                            .and_then(|_| terrain.get(pos).ok())
                         {
                             let new_block = old_block.into_vacant();
                             // Take the rare writes lock as briefly as possible.
@@ -192,12 +192,12 @@ impl Sys {
                 {
                     for area in comp_can_build.build_areas.iter() {
                         if build_areas
-                                .areas()
-                                .get(*area)
-                                // TODO: Make this an exclusive check on the upper bound of the AABB
-                                // Vek defaults to inclusive which is not optimal
-                                .filter(|aabb| aabb.contains_point(pos))
-                                .is_some()
+                            .areas()
+                            .get(*area)
+                            // TODO: Make this an exclusive check on the upper bound of the AABB
+                            // Vek defaults to inclusive which is not optimal
+                            .filter(|aabb| aabb.contains_point(pos))
+                            .is_some()
                         {
                             // Take the rare writes lock as briefly as possible.
                             let mut guard = rare_writes.lock();
@@ -386,7 +386,8 @@ impl<'a> System<'a> for Sys {
             .par_bridge()
             .map_init(
                 || events.get_emitters(),
-                |emitters, (
+                |emitters,
+                 (
                     entity,
                     client,
                     mut maybe_presence,
@@ -407,7 +408,11 @@ impl<'a> System<'a> for Sys {
                             .unwrap_or_default()
                     });
                     let mut new_player_physics_setting = old_player_physics_setting;
-                    let is_server_physics_forced = maybe_player.is_none_or(|p| editable_settings.server_physics_force_list.contains_key(&p.uuid()));
+                    let is_server_physics_forced = maybe_player.is_none_or(|p| {
+                        editable_settings
+                            .server_physics_force_list
+                            .contains_key(&p.uuid())
+                    });
                     // If an `ExitInGame` message is received this is set to `None` allowing further
                     // ingame messages to be ignored.
                     let mut clearable_maybe_presence = maybe_presence.as_deref_mut();
@@ -461,37 +466,47 @@ impl<'a> System<'a> for Sys {
                             const MAX_V_VELOCITY: std::ops::Range<f32> = -100.0..80.0;
 
                             'rejection: {
-                                let is_velocity_ok = new_vel.0.xy().magnitude_squared() < MAX_H_VELOCITY.powi(2)
+                                let is_velocity_ok = new_vel.0.xy().magnitude_squared()
+                                    < MAX_H_VELOCITY.powi(2)
                                     && MAX_V_VELOCITY.contains(&new_vel.0.z);
 
                                 if !is_velocity_ok {
                                     break 'rejection Some(Rejection::TooFast { vel: new_vel.0 });
                                 }
 
-                                // How far the player is permitted to stray from the correct position (perhaps due to
+                                // How far the player is permitted to stray from the correct
+                                // position (perhaps due to
                                 // latency problems).
                                 const POSITION_THRESHOLD: f32 = 16.0;
 
-                                // The position can either be sensible with respect to either the old or the new
-                                // velocity such that we don't punish for edge cases after a sudden change
-                                let is_position_ok = [old_vel.0, new_vel.0]
-                                    .into_iter()
-                                    .any(|ref_vel| {
+                                // The position can either be sensible with respect to either the
+                                // old or the new velocity such that
+                                // we don't punish for edge cases after a sudden change
+                                let is_position_ok =
+                                    [old_vel.0, new_vel.0].into_iter().any(|ref_vel| {
                                         let rpos = new_pos.0 - old_pos.0;
-                                        // Determine whether the change in position is broadly consistent with both
-                                        // the magnitude and direction of the velocity, with appropriate thresholds.
+                                        // Determine whether the change in position is broadly
+                                        // consistent with both
+                                        // the magnitude and direction of the velocity, with
+                                        // appropriate thresholds.
                                         LineSegment3 {
                                             start: Vec3::zero(),
                                             end: ref_vel * dt.0,
                                         }
-                                            .projected_point(rpos)
-                                            // + 1.5 accounts for minor changes in position without corresponding
-                                            // velocity like block hopping/snapping
-                                            .distance_squared(rpos) < (rpos.magnitude() * 0.5 + 1.5 + POSITION_THRESHOLD).powi(2)
+                                        .projected_point(rpos)
+                                        // + 1.5 accounts for minor changes in position without
+                                        //   corresponding
+                                        // velocity like block hopping/snapping
+                                        .distance_squared(rpos)
+                                            < (rpos.magnitude() * 0.5 + 1.5 + POSITION_THRESHOLD)
+                                                .powi(2)
                                     });
 
                                 if !is_position_ok {
-                                    break 'rejection Some(Rejection::TooFar { old: old_pos.0, new: new_pos.0 });
+                                    break 'rejection Some(Rejection::TooFar {
+                                        old: old_pos.0,
+                                        new: new_pos.0,
+                                    });
                                 }
 
                                 // Checks that are only relevant if the position changed
@@ -499,15 +514,14 @@ impl<'a> System<'a> for Sys {
                                     // Reject updates that would move the entity into terrain
                                     let scale = scales.get(entity).map_or(1.0, |s| s.0);
                                     let min_z = new_pos.0.z as i32;
-                                    let height = bodies.get(entity).map_or(0.0, |b| b.height()) * scale;
+                                    let height =
+                                        bodies.get(entity).map_or(0.0, |b| b.height()) * scale;
                                     let head_pos_z = (new_pos.0.z + height) as i32;
 
                                     if !(min_z..=head_pos_z).any(|z| {
                                         let pos = new_pos.0.as_().with_z(z);
 
-                                        terrain
-                                            .get(pos)
-                                            .is_ok_and(|block| block.is_fluid())
+                                        terrain.get(pos).is_ok_and(|block| block.is_fluid())
                                     }) {
                                         break 'rejection Some(Rejection::InsideTerrain);
                                     }
@@ -521,9 +535,17 @@ impl<'a> System<'a> for Sys {
                             // TODO: Log when false positives aren't generated often
                             let alias = maybe_player.map(|p| &p.alias);
                             match rejection {
-                                Rejection::TooFar { old, new } => warn!("Rejected physics for player {alias:?} (new position {new:?} is too far from old position {old:?})"),
-                                Rejection::TooFast { vel } => warn!("Rejected physics for player {alias:?} (new velocity {vel:?} is too fast)"),
-                                Rejection::InsideTerrain => warn!("Rejected physics for player {alias:?}: Inside terrain."),
+                                Rejection::TooFar { old, new } => warn!(
+                                    "Rejected physics for player {alias:?} (new position {new:?} \
+                                     is too far from old position {old:?})"
+                                ),
+                                Rejection::TooFast { vel } => warn!(
+                                    "Rejected physics for player {alias:?} (new velocity {vel:?} \
+                                     is too fast)"
+                                ),
+                                Rejection::InsideTerrain => {
+                                    warn!("Rejected physics for player {alias:?}: Inside terrain.")
+                                },
                             }
 
                             /*
@@ -560,10 +582,11 @@ impl<'a> System<'a> for Sys {
                     // handle_client_in_game_msg, and the new player was initialized to the same
                     // value as the old setting , we know that either both the new and old setting
                     // are Some, or they are both None.
-                    let physics_update = maybe_player.map(|p| p.uuid())
-                        .zip(new_player_physics_setting
-                             .filter(|_| old_player_physics_setting != new_player_physics_setting));
-                     let spectating_entity_update = spectating_entity.map(|e| (entity, e));
+                    let physics_update = maybe_player.map(|p| p.uuid()).zip(
+                        new_player_physics_setting
+                            .filter(|_| old_player_physics_setting != new_player_physics_setting),
+                    );
+                    let spectating_entity_update = spectating_entity.map(|e| (entity, e));
                     (skill_set_update, spectating_entity_update, physics_update)
                 },
             )

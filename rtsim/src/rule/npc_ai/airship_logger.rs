@@ -108,7 +108,8 @@ impl AirshipLogger {
                     let mut file = OpenOptions::new()
                         .append(true) // Enable append mode
                         .create(true) // Create the file if it doesn't exist
-                        .open(file_path).expect("Failed to create airship positions log file");
+                        .open(file_path)
+                        .expect("Failed to create airship positions log file");
                     for (npc_id, positions) in current_positions {
                         for (phase, route_index, t, pos, is_tgt, is_loaded) in positions {
                             writeln!(

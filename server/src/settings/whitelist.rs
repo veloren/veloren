@@ -200,7 +200,9 @@ mod v1 {
 
     impl WhitelistRecord {
         pub fn whitelisted_by_role(&self) -> Role {
-            self.info.as_ref().map(|info| info.whitelisted_by_role)
+            self.info
+                .as_ref()
+                .map(|info| info.whitelisted_by_role)
                 // We know all legacy bans were performed by an admin, since we had no other roles
                 // at the time.
                 .unwrap_or(Role::Admin)

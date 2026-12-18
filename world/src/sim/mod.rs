@@ -995,7 +995,7 @@ impl WorldSim {
                                 .get((wposf.div(6_000.0)).into_array())
                                 .clamp(-1.0, 1.0))
                             .abs()
-                                .clamp(0.4, 1.0),
+                            .clamp(0.4, 1.0),
                         )
                         // Chaos is always increased by a little when we're on a hill (but remember
                         // that hill is 0.3 or less about 50% of the time).
@@ -1784,13 +1784,12 @@ impl WorldSim {
                 .map_init(
                     || Box::new(BlockGen::new(ColumnGen::new(self))),
                     |_block_gen, posi| {
-                        let sample = column_sample.get(
-                            (
-                                uniform_idx_as_vec2(self.map_size_lg(), posi) * TerrainChunkSize::RECT_SIZE.map(|e| e as i32),
-                                index,
-                                calendar,
-                            )
-                        )?;
+                        let sample = column_sample.get((
+                            uniform_idx_as_vec2(self.map_size_lg(), posi)
+                                * TerrainChunkSize::RECT_SIZE.map(|e| e as i32),
+                            index,
+                            calendar,
+                        ))?;
                         // sample.water_level = CONFIG.sea_level.max(sample.water_level);
 
                         Some(sample)
@@ -2577,14 +2576,11 @@ impl SimChunk {
         // We also correlate temperature negatively with altitude and absolute latitude,
         // using different weighting than we use for humidity.
         const TEMP_WEIGHTS: [f32; 3] = [/* 1.5, */ 1.0, 2.0, 1.0];
-        let temp = cdf_irwin_hall(
-            &TEMP_WEIGHTS,
-            [
-                temp_uniform,
-                1.0 - alt_uniform, /* 1.0 - abs_lat_uniform*/
-                (gen_ctx.rock_nz.get((wposf.div(50000.0)).into_array()) as f32 * 2.5 + 1.0) * 0.5,
-            ],
-        )
+        let temp = cdf_irwin_hall(&TEMP_WEIGHTS, [
+            temp_uniform,
+            1.0 - alt_uniform, /* 1.0 - abs_lat_uniform */
+            (gen_ctx.rock_nz.get((wposf.div(50000.0)).into_array()) as f32 * 2.5 + 1.0) * 0.5,
+        ])
         // Convert to [-1, 1]
         .sub(0.5)
         .mul(2.0);
@@ -2687,8 +2683,8 @@ impl SimChunk {
         let tree_density = tree_density
             // Tree density increases exponentially with humidity...
             .mul((humidity - MIN_TREE_HUM).max(0.0).mul(1.0 + MIN_TREE_HUM) / temp.max(0.75))
-            // Places that are *too* wet (like marshes) also get fewer trees because the ground isn't stable enough for
-            // them.
+            // Places that are *too* wet (like marshes) also get fewer trees because the ground
+            // isn't stable enough for them.
             //.mul((1.0 - flux * 0.05/*(humidity - 0.9).max(0.0) / 0.1*/).max(0.0))
             .mul(0.25 + flux * 0.05)
             // ...but is ultimately limited by available sunlight (and our tree generation system)

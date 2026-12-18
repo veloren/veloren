@@ -254,11 +254,14 @@ pub fn quest_request<S: State>(session: DialogueSession) -> impl Action<S> {
 
         // Kill monster quest
         const SLAY_REWARD_ITEM: ItemResource = ItemResource::Coin;
-        if let Some((monster_id, monster)) = ctx.data.actors
+        if let Some((monster_id, monster)) = ctx
+            .data
+            .actors
             .iter()
             // Ensure the NPC is a monster
             .filter(|(_, npc)| matches!(&npc.role, Role::Monster))
-            // Try to filter out monsters that are tied up in another quest (imperfect: race conditions)
+            // Try to filter out monsters that are tied up in another quest (imperfect: race
+            // conditions)
             .filter(|(id, _)| ctx.data.quests.related_to(*id).count() == 0)
             // Filter out monsters that are too far away
             .filter(|(_, npc)| npc.wpos.xy().distance(ctx.actor.wpos.xy()) < 2500.0)
@@ -508,10 +511,9 @@ pub fn escorted<S: State>(
                     .say(None, Content::localized("npc-speech-wait_for_me"));
             }
             // Stop if we've reached the destination site
-            ctx.data
-                .sites
-                .get(dst_site)
-                .is_none_or(|site| site.wpos.as_().distance_squared(ctx.actor.wpos.xy()) < 150.0f32.powi(2))
+            ctx.data.sites.get(dst_site).is_none_or(|site| {
+                site.wpos.as_().distance_squared(ctx.actor.wpos.xy()) < 150.0f32.powi(2)
+            })
         })
         .then(goto_actor(escorter, 2.0))
         .then(do_dialogue(escorter, move |session| {
@@ -521,7 +523,12 @@ pub fn escorted<S: State>(
                 .then(now(move |ctx, _| {
                     ctx.controller.end_quest();
                     match resolve_take_deposit(ctx, quest_id, true) {
-                        Ok(deposit) => session.say_statement_with_gift(Content::localized("npc-response-quest-reward"), deposit).boxed(),
+                        Ok(deposit) => session
+                            .say_statement_with_gift(
+                                Content::localized("npc-response-quest-reward"),
+                                deposit,
+                            )
+                            .boxed(),
                         Err(()) => finish().boxed(),
                     }
                 }))

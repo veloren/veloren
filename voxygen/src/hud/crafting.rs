@@ -702,9 +702,7 @@ impl Widget for Crafting<'_> {
         };
         let mut ordered_recipes: Vec<_> = recipe_source
             .filter(|((_, recipe), _)| match search_filter {
-                SearchFilter::None => {
-                    search(&recipe.output.0)
-                },
+                SearchFilter::None => search(&recipe.output.0),
                 SearchFilter::Input => recipe.inputs().any(|(input, _, _)| {
                     let search_tag = |name: &str| {
                         search_keys
@@ -715,30 +713,31 @@ impl Widget for Crafting<'_> {
                         RecipeInput::Item(def) => search(def),
                         RecipeInput::Tag(tag) => search_tag(tag.name()),
                         RecipeInput::TagSameItem(tag) => search_tag(tag.name()),
-                        RecipeInput::ListSameItem(defs) => {
-                            defs.iter().any(search)
-                        },
+                        RecipeInput::ListSameItem(defs) => defs.iter().any(search),
                     }
                 }),
                 SearchFilter::Nonexistent => false,
             })
             .map(|((name, recipe), known)| {
                 let has_materials = self.client.available_recipes().get(name.as_str()).is_some();
-                let is_craftable =
-                    self.client
-                        .available_recipes()
-                        .get(name.as_str()).is_some_and(|cs| {
-                            cs.is_none_or(|cs| {
-                                Some(cs) == self.show.crafting_fields.craft_sprite.map(|(_, s)| s)
-                            })
-                        });
+                let is_craftable = self
+                    .client
+                    .available_recipes()
+                    .get(name.as_str())
+                    .is_some_and(|cs| {
+                        cs.is_none_or(|cs| {
+                            Some(cs) == self.show.crafting_fields.craft_sprite.map(|(_, s)| s)
+                        })
+                    });
                 (name, recipe, is_craftable, has_materials, known)
             })
             .chain(
                 pseudo_entries
                     .iter()
                     // Filter by selected tab
-                    .filter(|(_, (_, _, tab))| *sel_crafting_tab == CraftingTab::All || sel_crafting_tab == tab)
+                    .filter(|(_, (_, _, tab))| {
+                        *sel_crafting_tab == CraftingTab::All || sel_crafting_tab == tab
+                    })
                     // Filter by search filter
                     .filter(|(_, (_, output_name, _))| {
                         match search_filter {

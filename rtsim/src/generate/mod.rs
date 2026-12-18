@@ -29,9 +29,13 @@ pub fn wanted_population(world: &World, index: IndexRef) -> Population {
     let sites = &index.sites;
 
     // Spawn some npcs at settlements
-    for (_, site) in sites.iter()
+    for (_, site) in sites
+        .iter()
         // TODO: Stupid. Only find site towns
-        .filter(|(_, site)| site.meta().is_some_and(|m| matches!(m, common::terrain::SiteKindMeta::Settlement(_))))
+        .filter(|(_, site)| {
+            site.meta()
+                .is_some_and(|m| matches!(m, common::terrain::SiteKindMeta::Settlement(_)))
+        })
     {
         let town_pop = site.plots().len() as u32;
         let guards = town_pop / 4;

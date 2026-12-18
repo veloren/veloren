@@ -77,11 +77,13 @@ impl Sentiments {
     /// Clean up sentiments to avoid them growing too large
     pub fn cleanup(&mut self, max_sentiments: usize) {
         if self.map.len() > max_sentiments {
-            let mut sentiments = self.map
+            let mut sentiments = self
+                .map
                 .iter()
                 // For each sentiment, calculate how valuable it is for us to remember.
-                // For now, we just use the absolute value of the sentiment but later on we might want to favour
-                // sentiments toward factions and other 'larger' groups over, say, sentiments toward players/other NPCs
+                // For now, we just use the absolute value of the sentiment but later on we might
+                // want to favour sentiments toward factions and other 'larger'
+                // groups over, say, sentiments toward players/other NPCs
                 .map(|(tgt, sentiment)| (sentiment.positivity.unsigned_abs(), *tgt))
                 .collect::<BinaryHeap<_>>();
 

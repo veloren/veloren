@@ -1052,19 +1052,32 @@ impl<V: RectRasterableVol> Terrain<V> {
             .mesh_todo
             .values_mut()
             .filter(|todo| !todo.is_worker_active)
-            .min_by_key(|todo| ((todo.pos.as_::<i64>() * TerrainChunk::RECT_SIZE.as_::<i64>()).distance_squared(mesh_focus_pos), todo.started_tick))
+            .min_by_key(|todo| {
+                (
+                    (todo.pos.as_::<i64>() * TerrainChunk::RECT_SIZE.as_::<i64>())
+                        .distance_squared(mesh_focus_pos),
+                    todo.started_tick,
+                )
+            })
             // Find a reference to the actual `TerrainChunk` we're meshing
             .and_then(|todo| {
                 let pos = todo.pos;
-                Some((todo, scene_data.state
-                    .terrain()
-                    .get_key_arc(pos)
-                    .cloned()
-                    .or_else(|| {
-                        warn!("Invariant violation: a chunk whose neighbors have not been fetched was found in the todo list,
-                              which could halt meshing entirely.");
-                        None
-                    })?))
+                Some((
+                    todo,
+                    scene_data
+                        .state
+                        .terrain()
+                        .get_key_arc(pos)
+                        .cloned()
+                        .or_else(|| {
+                            warn!(
+                                "Invariant violation: a chunk whose neighbors have not been \
+                                 fetched was found in the todo list,
+                              which could halt meshing entirely."
+                            );
+                            None
+                        })?,
+                ))
             })
         {
             if self.mesh_todos_active.load(Ordering::Relaxed) > meshing_cores {
@@ -1413,7 +1426,8 @@ impl<V: RectRasterableVol> Terrain<V> {
 
             // Handle potential shadow casters (chunks that aren't visible, but are still in
             // range) to see if they could cast shadows.
-            self.chunks.iter_mut()
+            self.chunks
+                .iter_mut()
                 // NOTE: We deliberately avoid doing this computation for chunks we already know
                 // are visible, since by definition they'll always intersect the visible view
                 // frustum.
@@ -1571,14 +1585,16 @@ impl<V: RectRasterableVol> Terrain<V> {
         chunk_iter
             // Find a way to keep this?
             // .filter(|chunk| chunk.can_shadow_sun())
-            .filter_map(|chunk| Some((
-                chunk
-                    .opaque_model
-                    .as_ref()?,
-                &chunk.locals,
-                &chunk.alt_indices,
-            )))
-            .for_each(|(model, locals, alt_indices)| drawer.draw(model, locals, alt_indices, CullingMode::None));
+            .filter_map(|chunk| {
+                Some((
+                    chunk.opaque_model.as_ref()?,
+                    &chunk.locals,
+                    &chunk.alt_indices,
+                ))
+            })
+            .for_each(|(model, locals, alt_indices)| {
+                drawer.draw(model, locals, alt_indices, CullingMode::None)
+            });
     }
 
     pub fn chunks_for_point_shadows(
@@ -1780,12 +1796,7 @@ impl<V: RectRasterableVol> Terrain<V> {
             .collect::<Vec<_>>()
             .into_iter()
             .rev() // Render back-to-front
-            .for_each(|(model, locals)| {
-                fluid_drawer.draw(
-                    model,
-                    locals,
-                )
-            });
+            .for_each(|(model, locals)| fluid_drawer.draw(model, locals));
         drop(fluid_drawer);
         drop(guard);
     }

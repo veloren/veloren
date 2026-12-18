@@ -395,19 +395,21 @@ impl Renderer {
         let intermediate_format = supported_internal_formats
             .into_iter()
             .find(|format| {
-                use wgpu::TextureUsages as Usages;
-                use wgpu::TextureFormatFeatureFlags as Flags;
                 use super::AaMode;
+                use wgpu::{TextureFormatFeatureFlags as Flags, TextureUsages as Usages};
 
-                let features = adapter
-                    .get_texture_format_features(*format);
+                let features = adapter.get_texture_format_features(*format);
 
-                let usage_ok = features
-                    .allowed_usages
-                    .contains(Usages::RENDER_ATTACHMENT | Usages::COPY_SRC | Usages::TEXTURE_BINDING);
+                let usage_ok = features.allowed_usages.contains(
+                    Usages::RENDER_ATTACHMENT | Usages::COPY_SRC | Usages::TEXTURE_BINDING,
+                );
 
                 let msaa_flags = match pipeline_modes.aa {
-                    AaMode::None | AaMode::Fxaa | AaMode::Hqx | AaMode::FxUpscale | AaMode::Bilinear => Flags::empty(),
+                    AaMode::None
+                    | AaMode::Fxaa
+                    | AaMode::Hqx
+                    | AaMode::FxUpscale
+                    | AaMode::Bilinear => Flags::empty(),
                     AaMode::MsaaX4 => Flags::MULTISAMPLE_X4,
                     AaMode::MsaaX8 => Flags::MULTISAMPLE_X8,
                     AaMode::MsaaX16 => Flags::MULTISAMPLE_X8, // TODO?

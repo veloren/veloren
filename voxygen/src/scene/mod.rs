@@ -261,16 +261,21 @@ fn compute_warping_parameter<F: Float + FloatConst>(
         -F::one()
         /* F::zero() */
     } else if gamma_a <= gamma && gamma < gamma_b {
-        /* -F::one() + (eta_b + F::one()) * (F::one() + (F::FRAC_PI_2() * (gamma - gamma_a) / (gamma_b - gamma_a)).cos()) */
-        -F::one() + (eta_b + F::one()) * (F::one() - (F::FRAC_PI_2() * (gamma - gamma_a) / (gamma_b - gamma_a)).cos())
-        // -F::one() + (eta_b + F::one()) * ((gamma - gamma_a) / (gamma_b - gamma_a))
+        /* -F::one() + (eta_b + F::one()) * (F::one() + (F::FRAC_PI_2() * (gamma -
+         * gamma_a) / (gamma_b - gamma_a)).cos()) */
+        -F::one()
+            + (eta_b + F::one())
+                * (F::one() - (F::FRAC_PI_2() * (gamma - gamma_a) / (gamma_b - gamma_a)).cos())
+        // -F::one() + (eta_b + F::one()) * ((gamma - gamma_a) / (gamma_b -
+        // gamma_a))
     } else if gamma_b <= gamma && gamma < gamma_c {
         eta_b + (eta_c - eta_b) * (F::FRAC_PI_2() * (gamma - gamma_b) / (gamma_c - gamma_b)).sin()
     } else {
         eta_c
     }
     // NOTE: Just in case we go out of range due to floating point imprecision.
-    .max(-F::one()).min(F::one())
+    .max(-F::one())
+    .min(F::one())
 }
 
 /// Compute a near-optimal warping parameter that falls off quickly enough

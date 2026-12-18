@@ -247,12 +247,12 @@ impl CharacterCacheKey {
         // state.
         let are_tools_visible = !is_first_person
             || cs
-            .map(|cs| cs.is_attack() || cs.is_wield())
-            // If there's no provided character state but we're still somehow in first person,
-            // We currently assume there's no need to visually model tools.
-            //
-            // TODO: Figure out what to do here, and/or refactor how this works.
-            .unwrap_or(false);
+                .map(|cs| cs.is_attack() || cs.is_wield())
+                // If there's no provided character state but we're still somehow in first person,
+                // We currently assume there's no need to visually model tools.
+                //
+                // TODO: Figure out what to do here, and/or refactor how this works.
+                .unwrap_or(false);
 
         // When in first-person, hide our hands to make aiming a bow easier
         // TODO: Make this less of a hack
@@ -518,7 +518,8 @@ where
                             .filter_map(|(i, bm)| bm.as_ref().map(|bm| (i as u8, bm)))
                             .for_each(|(i, (segment, offset))| {
                                 // Generate this mesh.
-                                let (_opaque_mesh, bounds) = generate_mesh(&mut greedy, &mut opaque, segment, *offset, i);
+                                let (_opaque_mesh, bounds) =
+                                    generate_mesh(&mut greedy, &mut opaque, segment, *offset, i);
                                 // Update the figure bounds to the largest granularity seen so far
                                 // (NOTE: this is more than a little imperfect).
                                 //
@@ -740,8 +741,7 @@ where
 
                 slow_jobs.spawn("FIGURE_MESHING", move || {
                     // First, load all the base vertex data.
-                    let meshes =
-                        <Skel::Body as BodySpec>::bone_meshes(&key, &manifests, extra);
+                    let meshes = <Skel::Body as BodySpec>::bone_meshes(&key, &manifests, extra);
 
                     // Then, set up meshing context.
                     let mut greedy = FigureModel::make_greedy();
@@ -771,7 +771,8 @@ where
                             .filter_map(|(i, bm)| bm.as_ref().map(|bm| (i as u8, bm)))
                             .for_each(|(i, (segment, offset))| {
                                 // Generate this mesh.
-                                let (_opaque_mesh, bounds) = generate_mesh(&mut greedy, &mut opaque, segment, *offset, i);
+                                let (_opaque_mesh, bounds) =
+                                    generate_mesh(&mut greedy, &mut opaque, segment, *offset, i);
                                 // Update the figure bounds to the largest granularity seen so far
                                 // (NOTE: this is more than a little imperfect).
                                 //
@@ -866,7 +867,9 @@ where
                     ];
 
                     let (dyna, offset) = &meshes[0].as_ref().unwrap();
-                    let block_iter = dyna.vol_iter(Vec3::zero(), dyna.sz.as_()).map(|(pos, block)| (pos, *block));
+                    let block_iter = dyna
+                        .vol_iter(Vec3::zero(), dyna.sz.as_())
+                        .map(|(pos, block)| (pos, *block));
 
                     let (atlas_texture_data, atlas_size) = greedy.finalize();
                     slot_.store(Some(TerrainMeshWorkerResponse {
@@ -876,7 +879,10 @@ where
                         bounds: figure_bounds,
                         vertex_range: models,
                         sprite_instances: {
-                            let mut instances = from_fn::<Vec<pipelines::sprite::Instance>, SPRITE_LOD_LEVELS, _>(|_| Vec::new());
+                            let mut instances =
+                                from_fn::<Vec<pipelines::sprite::Instance>, SPRITE_LOD_LEVELS, _>(
+                                    |_| Vec::new(),
+                                );
                             get_sprite_instances(
                                 &mut instances,
                                 |lod, instance, _| {
@@ -885,13 +891,28 @@ where
                                 block_iter.clone(),
                                 |p| p,
                                 |_| 1.0,
-                                |pos| (Vec3::zero(), dyna.get(pos).ok().and_then(|block| block.get_glow()).map(|glow| glow as f32 / 255.0).unwrap_or(0.0)),
+                                |pos| {
+                                    (
+                                        Vec3::zero(),
+                                        dyna.get(pos)
+                                            .ok()
+                                            .and_then(|block| block.get_glow())
+                                            .map(|glow| glow as f32 / 255.0)
+                                            .unwrap_or(0.0),
+                                    )
+                                },
                                 &sprite_render_state.sprite_data,
                                 &sprite_render_state.missing_sprite_placeholder,
                             );
                             instances
                         },
-                        blocks_of_interest: BlocksOfInterest::from_blocks(block_iter, Vec3::zero(), 10.0, 0.0, dyna),
+                        blocks_of_interest: BlocksOfInterest::from_blocks(
+                            block_iter,
+                            Vec3::zero(),
+                            10.0,
+                            0.0,
+                            dyna,
+                        ),
                         blocks_offset: *offset,
                     }));
                 });

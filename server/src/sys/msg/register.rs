@@ -169,8 +169,14 @@ impl<'a> System<'a> for Sys {
             // NOTE: Required because Specs has very poor work splitting for sparse joins.
             .par_bridge()
             .for_each_init(
-                || (read_data.client_disconnect_events.emitter(), upgradeable_bans.emitter()),
-                |(client_disconnect_emitter, upgradeable_ban_emitter), (entity, uid, client, _, pending)| {
+                || {
+                    (
+                        read_data.client_disconnect_events.emitter(),
+                        upgradeable_bans.emitter(),
+                    )
+                },
+                |(client_disconnect_emitter, upgradeable_ban_emitter),
+                 (entity, uid, client, _, pending)| {
                     prof_span!("msg::register login");
                     if let Err(e) = || -> Result<(), crate::error::Error> {
                         let extra_checks = |username: String, uuid: authc::Uuid| {
@@ -196,18 +202,18 @@ impl<'a> System<'a> for Sys {
                             // Check if this player was already logged in before the system
                             // started.
                             let old_player = old_players_by_uuid
-                            .get(&uuid)
-                            .copied()
-                            // We only need the old client to report an error; however, we
-                            // can't assume the old player has a client (even though it would
-                            // be a bit strange for them not to), so we have to remember that
-                            // case.  So we grab the old client (outside the lock, to avoid
-                            // contention).  We have to distinguish this from the case of a
-                            // *new* player already having logged in (which we can't check
-                            // until the lock is taken); in that case, we *know* the client
-                            // is present, since the list is only populated by the current
-                            // join (which includes the client).
-                            .map(|entity| (entity, Some(clients.get(entity))));
+                                .get(&uuid)
+                                .copied()
+                                // We only need the old client to report an error; however, we
+                                // can't assume the old player has a client (even though it would
+                                // be a bit strange for them not to), so we have to remember that
+                                // case.  So we grab the old client (outside the lock, to avoid
+                                // contention).  We have to distinguish this from the case of a
+                                // *new* player already having logged in (which we can't check
+                                // until the lock is taken); in that case, we *know* the client
+                                // is present, since the list is only populated by the current
+                                // join (which includes the client).
+                                .map(|entity| (entity, Some(clients.get(entity))));
                             // We take the lock only when necessary, and for a short duration,
                             // to avoid contention with other threads.  We need to hold the
                             // guard past the end of the login function because otherwise
@@ -243,9 +249,7 @@ impl<'a> System<'a> for Sys {
                             &editable_settings.whitelist,
                             &editable_settings.banlist,
                             extra_checks,
-                            |ip, uuid, username| {
-                                upgradeable_ban_emitter.emit((ip, uuid, username))
-                            },
+                            |ip, uuid, username| upgradeable_ban_emitter.emit((ip, uuid, username)),
                         ) {
                             None => return Ok(()),
                             Some(r) => {

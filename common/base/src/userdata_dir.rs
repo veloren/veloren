@@ -32,36 +32,35 @@ pub fn userdata_dir() -> PathBuf {
         // 2. The VELOREN_USERDATA_STRATEGY compile time environment variable
         .or_else(|| match option_env!("VELOREN_USERDATA_STRATEGY") {
             // "system" => system specific project data directory
-            Some(s) if s.eq_ignore_ascii_case("system") => Some(directories_next::ProjectDirs::from("net", "veloren", "veloren")
-                .expect("System's $HOME directory path not found!")
-                .data_dir()
-                .join("userdata")
+            Some(s) if s.eq_ignore_ascii_case("system") => Some(
+                directories_next::ProjectDirs::from("net", "veloren", "veloren")
+                    .expect("System's $HOME directory path not found!")
+                    .data_dir()
+                    .join("userdata"),
             ),
             // "executable" => <executable dir>/userdata
             Some(s) if s.eq_ignore_ascii_case("executable") => {
-                let mut path = std::env::current_exe()
-                    .expect("Failed to retrieve executable path!");
+                let mut path =
+                    std::env::current_exe().expect("Failed to retrieve executable path!");
                 path.pop();
                 path.push("userdata");
                 Some(path)
             },
             Some(s) => {
                 warn!(
-                    "Compiled with an invalid VELOREN_USERDATA_STRATEGY: \"{}\". \
-                    Valid values are unset, \"system\", and \"executable\". \
-                    Falling back to unset case.",
+                    "Compiled with an invalid VELOREN_USERDATA_STRATEGY: \"{}\". Valid values are \
+                     unset, \"system\", and \"executable\". Falling back to unset case.",
                     s,
                 );
                 None
             },
             _ => None,
         })
-        // 3. The CARGO_WORKSPACE_DIR/userdata compile time environment variable
-        //    defined in .cargo/config.toml
+        // 3. The CARGO_WORKSPACE_DIR/userdata compile time environment variable defined in
+        //    .cargo/config.toml
         .unwrap_or_else(|| {
             let mut path = PathBuf::from(env!("CARGO_WORKSPACE_DIR"));
-            let exe_path = std::env::current_exe()
-                .expect("Failed to retrieve executable path!");
+            let exe_path = std::env::current_exe().expect("Failed to retrieve executable path!");
             // If this path exists
             // and the binary path is prefixed by this path
             // put the userdata folder there
@@ -75,14 +74,14 @@ pub fn userdata_dir() -> PathBuf {
                 path.pop();
                 path.push("userdata");
                 warn!(
-                    "This binary is outside the project folder where it was compiled ({}) \
-                    and was not compiled with VELOREN_USERDATA_STRATEGY set to \"system\" or \"executable\". \
-                    Falling back the to the \"executable\" strategy (the userdata folder will be placed in the \
-                    same folder as the executable: {}) \n\
-                    NOTE: You can manually select a userdata folder (overriding this automatic selection) by \
-                    setting the environment variable {} to the desired directory before running. \n\
-                    NOTE: If you have not moved the executable this can occur when using a custom cargo \
-                    target-dir that is not inside the project folder.",
+                    "This binary is outside the project folder where it was compiled ({}) and was \
+                     not compiled with VELOREN_USERDATA_STRATEGY set to \"system\" or \
+                     \"executable\". Falling back the to the \"executable\" strategy (the \
+                     userdata folder will be placed in the same folder as the executable: {}) \
+                     \nNOTE: You can manually select a userdata folder (overriding this automatic \
+                     selection) by setting the environment variable {} to the desired directory \
+                     before running. \nNOTE: If you have not moved the executable this can occur \
+                     when using a custom cargo target-dir that is not inside the project folder.",
                     project_path.display(),
                     path.display(),
                     VELOREN_USERDATA_ENV,

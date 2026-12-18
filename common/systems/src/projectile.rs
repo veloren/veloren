@@ -141,10 +141,14 @@ impl<'a> System<'a> for Sys {
                     // Note: somewhat inefficient since we do the lookup for every touching
                     // entity, but if we pull this out of the loop we would want to do it only
                     // if there is at least one touching entity
-                    .and_then(|e| read_data.groups.get(e)).is_some_and(|owner_group|
-                        Some(owner_group) == read_data.id_maps
-                        .uid_entity(other)
-                        .and_then(|e| read_data.groups.get(e)));
+                    .and_then(|e| read_data.groups.get(e))
+                    .is_some_and(|owner_group| {
+                        Some(owner_group)
+                            == read_data
+                                .id_maps
+                                .uid_entity(other)
+                                .and_then(|e| read_data.groups.get(e))
+                    });
 
                 // Skip if in the same group
                 let target_group = if same_group {

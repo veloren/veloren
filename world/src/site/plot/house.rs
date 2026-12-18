@@ -82,7 +82,9 @@ impl House {
         let christmas_decorations = calendar.is_some_and(|c| c.is_event(CalendarEvent::Christmas));
 
         let door_wpos = site.tile_center_wpos(door_tile);
-        let upper_style = match land.make_forest_lottery(door_wpos).choose_seeded(rng.random())
+        let upper_style = match land
+            .make_forest_lottery(door_wpos)
+            .choose_seeded(rng.random())
             // Don't use wood for some houses, even in woody areas
             .filter(|_| rng.random_bool(0.75))
         {

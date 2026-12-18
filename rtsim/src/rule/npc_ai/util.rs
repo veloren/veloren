@@ -45,13 +45,16 @@ pub fn do_dialogue<S: State, T: Default + Clone + Send + Sync + 'static, A: Acti
                 });
                 stop
             })
-            // As a backstop, timeout after 10 minutes of dialogue to avoid accidentally soft-locking NPCs
+            // As a backstop, timeout after 10 minutes of dialogue to avoid accidentally
+            // soft-locking NPCs
             .stop_if(timeout(600.0))
-            .and_then(move |x: Option<Option<T>>| just(move |ctx, _| {
-                ctx.controller.do_idle();
-                ctx.controller.dialogue_end(session);
-                x.clone().flatten().unwrap_or_default()
-            }))
+            .and_then(move |x: Option<Option<T>>| {
+                just(move |ctx, _| {
+                    ctx.controller.do_idle();
+                    ctx.controller.dialogue_end(session);
+                    x.clone().flatten().unwrap_or_default()
+                })
+            })
             // Handle early cancellation elegantly
             .when_cancelled(move |ctx: &mut NpcCtx| ctx.controller.dialogue_end(session))
     })
@@ -147,34 +150,36 @@ impl DialogueSession {
                 .dialogue_statement(self, stmt.clone(), item.clone());
             // Wait for the ack
             talk(self.target)
-            .repeat()
-            // Wait for a while before accepting the ACK to avoid dialogue progressing too fast
-            .stop_if(timeout(1.5))
-            // Wait for the ACK
-            .then(until(move |ctx, _| {
-                    let mut acked = false;
-                    ctx.inbox.retain(|input| {
-                        if let NpcInput::Dialogue(_, dialogue) = input
+                .repeat()
+                // Wait for a while before accepting the ACK to avoid dialogue progressing too fast
+                .stop_if(timeout(1.5))
+                // Wait for the ACK
+                .then(
+                    until(move |ctx, _| {
+                        let mut acked = false;
+                        ctx.inbox.retain(|input| {
+                            if let NpcInput::Dialogue(_, dialogue) = input
                             // Check that the response is for the same dialogue
                             && dialogue.id == self.id
                             && let DialogueKind::Ack { tag } = &dialogue.kind
                             // Check that the ACL relates to the statement just given
                             && *tag == s_tag
-                        {
-                            acked = true;
-                            false
+                            {
+                                acked = true;
+                                false
+                            } else {
+                                true
+                            }
+                        });
+                        if acked {
+                            ControlFlow::Break(())
                         } else {
-                            true
+                            ControlFlow::Continue(talk(self.target))
                         }
-                    });
-                    if acked {
-                       ControlFlow::Break(())
-                    } else {
-                        ControlFlow::Continue(talk(self.target))
-                    }
-                })
+                    })
                     // As a final safeguard, timeout after a while
-                    .stop_if(timeout(30.0)))
+                    .stop_if(timeout(30.0)),
+                )
         })
         .map(|_, _| ())
     }

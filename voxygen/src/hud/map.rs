@@ -1308,12 +1308,12 @@ impl Widget for Map<'_> {
                             .color(TEXT_BG.alpha(fade))
                             .set(state.ids.mmap_poi_title_bgs[i], ui);
                         Text::new(title)
-                                .bottom_left_with_margins_on(state.ids.mmap_poi_title_bgs[i], 1.0, 1.0)
-                                .font_size(self.fonts.cyri.scale((zoom * 3.0) as u32))
-                                .font_id(self.fonts.cyri.conrod_id)
-                                //.graphics_for(state.ids.map_layers[0])
-                                .color(TEXT_COLOR.alpha(fade))
-                                .set(state.ids.mmap_poi_titles[i], ui);
+                            .bottom_left_with_margins_on(state.ids.mmap_poi_title_bgs[i], 1.0, 1.0)
+                            .font_size(self.fonts.cyri.scale((zoom * 3.0) as u32))
+                            .font_id(self.fonts.cyri.conrod_id)
+                            //.graphics_for(state.ids.map_layers[0])
+                            .color(TEXT_COLOR.alpha(fade))
+                            .set(state.ids.mmap_poi_titles[i], ui);
 
                         handle_widget_mouse_events(
                             state.ids.mmap_poi_titles[i],

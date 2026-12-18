@@ -146,16 +146,17 @@ fn sort_wares(bag: &mut [Item]) {
     bag.sort_by(|a, b| {
         a.quality()
             .cmp(&b.quality())
-        // sort by kind
-        .then(
-            Ord::cmp(
+            // sort by kind
+            .then(Ord::cmp(
                 a.tags().first().map_or("", |tag| tag.name()),
                 b.tags().first().map_or("", |tag| tag.name()),
+            ))
+            // sort by name
+            // TODO: figure out the better way here
+            .then(
+                #[expect(deprecated)]
+                Ord::cmp(&a.legacy_name(), &b.legacy_name()),
             )
-        )
-        // sort by name
-        // TODO: figure out the better way here
-        .then(#[expect(deprecated)] Ord::cmp(&a.legacy_name(), &b.legacy_name()))
     });
 }
 

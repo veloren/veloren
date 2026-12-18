@@ -2146,33 +2146,37 @@ impl Widget for GearMenu<'_> {
 
             // Bag slots
             for event in SlotGrid::new(
-            self.tab_package.client,
-            self.tab_package.global_state,
-            self.tab_package.imgs,
-            self.tab_package.item_imgs,
-            self.tab_package.fonts,
-            self.item_tooltip_manager,
-            self.slot_manager,
-            self.inventory,
-            self.item_tooltip,
-            self.tab_package.localized_strings,
-            self.tab_package.item_i18n,
-            self.tab_package.info.viewpoint_entity,
-            self.tab_package.pulse,
-            self.menu_events,
-            true,                  // is_us
-            self.show.bag_details, // details_mode
-            self.show.crafting_fields.salvage,
-        )
-        .columns(columns)
-        .spacing(if self.show.bag_details { 0.0 } else { spacing })
-        // If the items are in focused, then gear is not (and vice-versa)
-        .is_focused(!state.is_focused)
-        .slot_size(if self.show.bag_details { 20.0 } else { slot_size })
-        .filter(TabFilters::Gear)
-        .w_of(state.ids.inv_alignment)
-        .down_from(state.ids.spacing_above, 0.0)
-        .set(state.ids.slot_grid, ui)
+                self.tab_package.client,
+                self.tab_package.global_state,
+                self.tab_package.imgs,
+                self.tab_package.item_imgs,
+                self.tab_package.fonts,
+                self.item_tooltip_manager,
+                self.slot_manager,
+                self.inventory,
+                self.item_tooltip,
+                self.tab_package.localized_strings,
+                self.tab_package.item_i18n,
+                self.tab_package.info.viewpoint_entity,
+                self.tab_package.pulse,
+                self.menu_events,
+                true,                  // is_us
+                self.show.bag_details, // details_mode
+                self.show.crafting_fields.salvage,
+            )
+            .columns(columns)
+            .spacing(if self.show.bag_details { 0.0 } else { spacing })
+            // If the items are in focused, then gear is not (and vice-versa)
+            .is_focused(!state.is_focused)
+            .slot_size(if self.show.bag_details {
+                20.0
+            } else {
+                slot_size
+            })
+            .filter(TabFilters::Gear)
+            .w_of(state.ids.inv_alignment)
+            .down_from(state.ids.spacing_above, 0.0)
+            .set(state.ids.slot_grid, ui)
             {
                 match event {
                     SlotEvents::Close => events.push(GearMenuEvent::Close),

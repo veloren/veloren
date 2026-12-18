@@ -159,8 +159,7 @@ impl IcedRenderer {
     }
 
     fn image_dims(&self, handle: image::Handle) -> (u32, u32) {
-        self
-            .cache
+        self.cache
             .graphic_cache()
             .get_graphic_dims((handle, Rotation::None))
             // TODO: don't unwrap
@@ -401,8 +400,7 @@ impl IcedRenderer {
             }],
         };
 
-        self
-            .cache
+        self.cache
             .glyph_cache_mut()
             .glyphs(section)
             // We would still have to generate vertices for these even if they have no pixels
@@ -410,13 +408,7 @@ impl IcedRenderer {
             // that is not visible (to solve this we could use the extra values in
             // queue_pre_positioned to keep track of which glyphs are actually returned by
             // proccess_queued)
-            .filter(|g| {
-                !text[g.byte_index..]
-                    .chars()
-                    .next()
-                    .unwrap()
-                    .is_whitespace()
-            })
+            .filter(|g| !text[g.byte_index..].chars().next().unwrap().is_whitespace())
             .cloned()
             .collect()
     }

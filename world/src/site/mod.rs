@@ -432,16 +432,22 @@ impl Site {
                                 a: i.saturating_sub(1) as u16,
                                 b: (i + 1).min(path.len() - 1) as u16,
                                 w,
-                                alt: land.get_alt_approx(self.tile_center_wpos(tile))
-                                    // Clamp roads to an altitude that means they can always reach their destination with less than a 45 degree slope
+                                alt: land
+                                    .get_alt_approx(self.tile_center_wpos(tile))
+                                    // Clamp roads to an altitude that means they can always reach
+                                    // their destination with less than a 45 degree slope
                                     .clamp(
                                         src_alt - i as f32 * tile::TILE_SIZE as f32,
                                         src_alt + i as f32 * tile::TILE_SIZE as f32,
                                     )
                                     .clamp(
-                                        dst_alt - path.len().saturating_sub(i + 1) as f32 * tile::TILE_SIZE as f32,
-                                        dst_alt + path.len().saturating_sub(i + 1) as f32 * tile::TILE_SIZE as f32,
-                                    ),//Lerp::lerp(alt_a, alt_b, i as f32 / path.len() as f32),
+                                        dst_alt
+                                            - path.len().saturating_sub(i + 1) as f32
+                                                * tile::TILE_SIZE as f32,
+                                        dst_alt
+                                            + path.len().saturating_sub(i + 1) as f32
+                                                * tile::TILE_SIZE as f32,
+                                    ), //Lerp::lerp(alt_a, alt_b, i as f32 / path.len() as f32),
                             },
                             plot: old_tile.plot.or(Some(plot)),
                             hard_alt: Some(land.get_alt_approx(self.tile_center_wpos(tile)) as i32),

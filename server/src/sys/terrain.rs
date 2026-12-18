@@ -237,7 +237,12 @@ impl<'a> System<'a> for Sys {
 
         // TODO: Consider putting this in another system since this forces us to take
         // positions by write rather than read access.
-        let repositioned = (&data.entities, &mut data.positions, (&mut data.forced_updates).maybe(), &data.reposition_entities)
+        let repositioned = (
+            &data.entities,
+            &mut data.positions,
+            (&mut data.forced_updates).maybe(),
+            &data.reposition_entities,
+        )
             // TODO: Consider using par_bridge() because Rayon has very poor work splitting for
             // sparse joins.
             .par_join()
@@ -253,7 +258,9 @@ impl<'a> System<'a> for Sys {
                     data.terrain.try_find_ground(entity_pos)
                 } else {
                     data.terrain.try_find_space(entity_pos)
-                }.map(|x| x.as_::<f32>()).unwrap_or_else(|| chunk.find_accessible_pos(entity_pos.xy(), false));
+                }
+                .map(|x| x.as_::<f32>())
+                .unwrap_or_else(|| chunk.find_accessible_pos(entity_pos.xy(), false));
                 pos.0 = new_pos;
                 force_update.map(|force_update| force_update.update());
                 Some((entity, new_pos, reposition.modify_waypoints))
@@ -333,7 +340,8 @@ impl<'a> System<'a> for Sys {
         // Note that all chunks involved here (both terrain chunks and pending chunks)
         // are guaranteed in bounds.  This simplifies the rest of the logic
         // here.
-        let chunks_to_remove = data.terrain
+        let chunks_to_remove = data
+            .terrain
             .par_keys()
             .copied()
             // There may be lots of pending chunks, so don't check them all.  This should be okay
@@ -351,28 +359,30 @@ impl<'a> System<'a> for Sys {
             // just 1/256 of the chunks each tick, for example.
             .filter(|k| k.x % 4 + (k.y % 4) * 4 == tick)
             .filter(|&chunk_key| {
-                // We only have to check players inside the maximum view distance of the server of
-                // our own position.
+                // We only have to check players inside the maximum view distance of the server
+                // of our own position.
                 //
                 // We start by partitioning by X, finding only entities in chunks within the X
                 // range of us.  These are guaranteed in bounds due to restrictions on max view
-                // distance (namely: the square of any chunk coordinate plus the max view distance
-                // along both axes must fit in an i32).
+                // distance (namely: the square of any chunk coordinate plus the max view
+                // distance along both axes must fit in an i32).
                 let min_chunk_x = chunk_key.x - real_max_view_distance;
                 let max_chunk_x = chunk_key.x + real_max_view_distance;
-                let start = presences_positions
-                    .partition_point(|(pos, _)| i32::from(pos.x) < min_chunk_x);
-                // NOTE: We *could* just scan forward until we hit the end, but this way we save a
-                // comparison in the inner loop, since also needs to check the list length.  We
-                // could also save some time by starting from start rather than end, but the hope
-                // is that this way the compiler (and machine) can reorder things so both ends are
-                // fetched in parallel; since the vast majority of the time both fetched elements
-                // should already be in cache, this should not use any extra memory bandwidth.
+                let start =
+                    presences_positions.partition_point(|(pos, _)| i32::from(pos.x) < min_chunk_x);
+                // NOTE: We *could* just scan forward until we hit the end, but this way we save
+                // a comparison in the inner loop, since also needs to check the
+                // list length.  We could also save some time by starting from
+                // start rather than end, but the hope is that this way the
+                // compiler (and machine) can reorder things so both ends are
+                // fetched in parallel; since the vast majority of the time both fetched
+                // elements should already be in cache, this should not use any
+                // extra memory bandwidth.
                 //
                 // TODO: Benchmark and figure out whether this is better in practice than just
                 // scanning forward.
-                let end = presences_positions
-                    .partition_point(|(pos, _)| i32::from(pos.x) < max_chunk_x);
+                let end =
+                    presences_positions.partition_point(|(pos, _)| i32::from(pos.x) < max_chunk_x);
                 let interior = &presences_positions[start..end];
                 !interior.iter().any(|&(player_chunk_pos, player_vd_sqr)| {
                     chunk_in_vd(player_chunk_pos, player_vd_sqr, chunk_key)
@@ -715,10 +725,10 @@ fn prepare_for_vd_check(
         max: player_chunk_pos + player_vd,
     };
 
-    (world_aabr_in_chunks.max.x >= player_aabr_in_chunks.min.x &&
-     world_aabr_in_chunks.min.x <= player_aabr_in_chunks.max.x &&
-     world_aabr_in_chunks.max.y >= player_aabr_in_chunks.min.y &&
-     world_aabr_in_chunks.min.y <= player_aabr_in_chunks.max.y)
+    (world_aabr_in_chunks.max.x >= player_aabr_in_chunks.min.x
+        && world_aabr_in_chunks.min.x <= player_aabr_in_chunks.max.x
+        && world_aabr_in_chunks.max.y >= player_aabr_in_chunks.min.y
+        && world_aabr_in_chunks.min.y <= player_aabr_in_chunks.max.y)
         // The cast to i32 here is definitely safe thanks to MAX_VD limiting us to fit
         // within i32^2.
         //
@@ -726,7 +736,13 @@ fn prepare_for_vd_check(
         // world chunk coordinates are no greater than 1 << 14 - 1; since we verified that the
         // player is within world bounds modulo player_vd, which is guaranteed to never let us
         // overflow an i16 when added to a u14, safety of the cast follows.
-        .then(|| ((player_chunk_pos.as_::<i16>(), player_vd.pow(2)), entity, is_client))
+        .then(|| {
+            (
+                (player_chunk_pos.as_::<i16>(), player_vd.pow(2)),
+                entity,
+                is_client,
+            )
+        })
 }
 
 pub fn prepare_player_presences<'a, P>(

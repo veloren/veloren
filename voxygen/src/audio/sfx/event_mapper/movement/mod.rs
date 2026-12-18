@@ -214,13 +214,19 @@ impl MovementEventMapper {
             let landed = physics.on_ground.is_some() && !previous_state.on_ground;
             // If possible, use the new footstep detection logic
             landed
-                || previous_state.is_stepping
-                .filter(|_| matches!(event, SfxEvent::Run(_) | SfxEvent::OctoRun(_) | SfxEvent::QuadRun(_)))
-                // Otherwise, fall back to simply footstep timers
-                .unwrap_or_else(|| match event {
-                    SfxEvent::Climb => previous_state.steps_taken >= item.threshold,
-                    _ => previous_state.time.elapsed().as_secs_f32() >= item.threshold
-                })
+                || previous_state
+                    .is_stepping
+                    .filter(|_| {
+                        matches!(
+                            event,
+                            SfxEvent::Run(_) | SfxEvent::OctoRun(_) | SfxEvent::QuadRun(_)
+                        )
+                    })
+                    // Otherwise, fall back to simply footstep timers
+                    .unwrap_or_else(|| match event {
+                        SfxEvent::Climb => previous_state.steps_taken >= item.threshold,
+                        _ => previous_state.time.elapsed().as_secs_f32() >= item.threshold,
+                    })
         } else {
             false
         }

@@ -152,6 +152,7 @@ pub fn get_nearby_mergeable_items<'a>(
         // Filter by "mergeability"
         .filter_map(move |(entity, other_item, distance, other_loot_owner)| {
             (other_loot_owner.map(|owner| owner.owner()) == loot_owner.map(|owner| owner.owner())
-                && item.can_merge(other_item)).then_some((entity, distance))
+                && item.can_merge(other_item))
+            .then_some((entity, distance))
         })
 }

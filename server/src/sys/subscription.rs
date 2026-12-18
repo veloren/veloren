@@ -148,7 +148,7 @@ impl<'a> System<'a> for Sys {
                                         && !maybe_key
                                             .as_ref()
                                             // Don't need to check that this isn't also in the
-                                            // regions to remove since the entity will be removed 
+                                            // regions to remove since the entity will be removed
                                             // when we get to that one.
                                             .map(|key| subscription.regions.contains(key))
                                             .unwrap_or(false)
@@ -181,28 +181,28 @@ impl<'a> System<'a> for Sys {
                         && let Some(region) = region_map.get(key)
                     {
                         (
-                                &positions,
-                                velocities.maybe(),
-                                orientations.maybe(),
-                                region.entities(),
-                                &entities,
-                            )
-                                .join()
-                                .filter(|(_, _, _, _, e)| *e != client_entity)
-                                .filter_map(|(pos, vel, ori, _, entity)| {
-                                    tracked_comps.create_entity_package(
-                                        entity,
-                                        Some(*pos),
-                                        vel.copied(),
-                                        ori.copied(),
-                                    )
-                                })
-                                // TODO: batch this into a single message
-                                .for_each(|msg| {
-                                    // Send message to create entity and tracked components and
-                                    // physics components
-                                    client.send_fallible(ServerGeneral::CreateEntity(msg));
-                                })
+                            &positions,
+                            velocities.maybe(),
+                            orientations.maybe(),
+                            region.entities(),
+                            &entities,
+                        )
+                            .join()
+                            .filter(|(_, _, _, _, e)| *e != client_entity)
+                            .filter_map(|(pos, vel, ori, _, entity)| {
+                                tracked_comps.create_entity_package(
+                                    entity,
+                                    Some(*pos),
+                                    vel.copied(),
+                                    ori.copied(),
+                                )
+                            })
+                            // TODO: batch this into a single message
+                            .for_each(|msg| {
+                                // Send message to create entity and tracked components and
+                                // physics components
+                                client.send_fallible(ServerGeneral::CreateEntity(msg));
+                            })
                     }
                 }
             }
@@ -238,21 +238,22 @@ pub fn initialize_region_subscription(world: &World, entity: specs::Entity) {
                     region.entities(),
                     &world.entities(),
                 )
-                .join()
-                // Don't send client its own components because we do that below
-                .filter(|t| t.4 != entity)
-                .filter_map(|(pos, vel, ori, _, entity)|
-                    tracked_comps.create_entity_package(
-                        entity,
-                        Some(*pos),
-                        vel.copied(),
-                        ori.copied(),
-                    )
-                )
-                .for_each(|msg| {
-                    // Send message to create entity and tracked components and physics components
-                    client.send_fallible(ServerGeneral::CreateEntity(msg));
-                });
+                    .join()
+                    // Don't send client its own components because we do that below
+                    .filter(|t| t.4 != entity)
+                    .filter_map(|(pos, vel, ori, _, entity)| {
+                        tracked_comps.create_entity_package(
+                            entity,
+                            Some(*pos),
+                            vel.copied(),
+                            ori.copied(),
+                        )
+                    })
+                    .for_each(|msg| {
+                        // Send message to create entity and tracked components and physics
+                        // components
+                        client.send_fallible(ServerGeneral::CreateEntity(msg));
+                    });
             }
         }
         // If client position was modified it might not be updated in the region system

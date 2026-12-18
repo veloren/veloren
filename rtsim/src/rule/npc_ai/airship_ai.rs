@@ -617,7 +617,7 @@ fn fly_airship(
                     Some(approach.airship_direction),
                     FlightMode::Braking(BrakingMode::Normal),
                 )
-                .then (fly_airship_inner(
+                .then(fly_airship_inner(
                     AirshipFlightPhase::Descent,
                     ctx.actor.wpos - Vec3::unit_z() * step1_dist,
                     approach.airship_pos + Vec3::unit_z() * descent_offset,
@@ -636,12 +636,22 @@ fn fly_airship(
                     airship_context.leg_ctx_time_begin = ctx.time.0;
                     airship_context.first_leg = false;
                     #[cfg(debug_assertions)]
-                    check_phase_completion_time(ctx, airship_context, 3, AirshipFlightPhase::Descent);
-                    log_airship_position(ctx, airship_context.route_index, &AirshipFlightPhase::Docked);
+                    check_phase_completion_time(
+                        ctx,
+                        airship_context,
+                        3,
+                        AirshipFlightPhase::Descent,
+                    );
+                    log_airship_position(
+                        ctx,
+                        airship_context.route_index,
+                        &AirshipFlightPhase::Docked,
+                    );
                     ctx.controller
                         .say(None, Content::localized("npc-speech-pilot-landed"));
                 }))
-                .map(|_, _| ()).boxed()
+                .map(|_, _| ())
+                .boxed()
             },
             AirshipFlightPhase::Docked => {
                 debug_airships!(

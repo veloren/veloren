@@ -101,12 +101,12 @@ impl Widget for PromptDialog<'_> {
             .set(state.ids.top, ui);
         if !self.prompt_dialog_settings.message.is_empty() {
             Image::new(self.imgs.prompt_mid)
-            .w(276.0)
-            .h_of(state.ids.prompt_txt) // height relative to content, max height 150
-            .down_from(state.ids.top, 0.0)
-            .color(Some(UI_HIGHLIGHT_0))
-            .scroll_kids_vertically()
-            .set(state.ids.mid, ui);
+                .w(276.0)
+                .h_of(state.ids.prompt_txt) // height relative to content, max height 150
+                .down_from(state.ids.top, 0.0)
+                .color(Some(UI_HIGHLIGHT_0))
+                .scroll_kids_vertically()
+                .set(state.ids.mid, ui);
         }
         Image::new(self.imgs.prompt_bot)
             .w_h(276.0, 35.0)
@@ -185,12 +185,12 @@ impl Widget for PromptDialog<'_> {
 
         // Prompt Description
         Text::new(&self.prompt_dialog_settings.message)
-        .mid_top_with_margin_on(state.ids.mid,0.0)
-        .font_id(self.fonts.cyri.conrod_id)
-        .font_size(self.fonts.cyri.scale(18))
-        .color(TEXT_COLOR)
-        .w(260.0) // Text stays within frame
-        .set(state.ids.prompt_txt, ui);
+            .mid_top_with_margin_on(state.ids.mid, 0.0)
+            .font_id(self.fonts.cyri.conrod_id)
+            .font_size(self.fonts.cyri.scale(18))
+            .color(TEXT_COLOR)
+            .w(260.0) // Text stays within frame
+            .set(state.ids.prompt_txt, ui);
 
         event
     }

@@ -3798,11 +3798,11 @@ impl ParticleMgr {
                         match blocks {
                             BlockParticleSlice::Positions(blocks) => {
                                 let rel_pos = blocks
-                                        .choose(&mut rng)
-                                        .copied()
-                                        // Can't fail, resize only occurs if blocks > 0
-                                        .unwrap()
-                                        .map(|e: i32| e as f32 + rng.random::<f32>());
+                                    .choose(&mut rng)
+                                    .copied()
+                                    // Can't fail, resize only occurs if blocks > 0
+                                    .unwrap()
+                                    .map(|e: i32| e as f32 + rng.random::<f32>());
                                 let wpos = mat.mul_point(rel_pos);
 
                                 Particle::new(

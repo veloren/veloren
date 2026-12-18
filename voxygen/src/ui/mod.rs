@@ -473,7 +473,8 @@ impl Ui {
         let updated_widgets = ui.updated_widgets();
         let mut glyph_missing = false;
 
-        updated_widgets.iter()
+        updated_widgets
+            .iter()
             // Filter out widgets that are either:
             // - not text primitives, or
             // - are text primitives, but were both already in the cache, and not updated this
@@ -483,8 +484,11 @@ impl Ui {
             // where we cleared the whole cache, which can result in glyphs from text updated in a
             // previous frame not being present in the text cache.
             .filter_map(|(&widget_id, updated)| {
-                widget_graph.widget(widget_id)
-                    .and_then(|widget| Some((widget.rect, widget.unique_widget_state::<widget::Text>()?)))
+                widget_graph
+                    .widget(widget_id)
+                    .and_then(|widget| {
+                        Some((widget.rect, widget.unique_widget_state::<widget::Text>()?))
+                    })
                     .and_then(|(rect, text)| {
                         // NOTE: This fallback is weird and probably shouldn't exist.
                         let font_id = text.style.font_id(theme)/*.or_else(|| fonts.ids().next())*/?;
@@ -494,93 +498,111 @@ impl Ui {
                     })
             })
             // Recache the entry.
-            .for_each(|(widget_id, updated, rect, graph::UniqueWidgetState { state, style }, font_id, font)| {
-                let entry = match text_cache.entry(widget_id) {
-                    Entry::Occupied(_) if !updated => return,
-                    entry => entry,
-                };
+            .for_each(
+                |(
+                    widget_id,
+                    updated,
+                    rect,
+                    graph::UniqueWidgetState { state, style },
+                    font_id,
+                    font,
+                )| {
+                    let entry = match text_cache.entry(widget_id) {
+                        Entry::Occupied(_) if !updated => return,
+                        entry => entry,
+                    };
 
-                // Retrieve styling.
-                let color = style.color(theme);
-                let font_size = style.font_size(theme);
-                let line_spacing = style.line_spacing(theme);
-                let justify = style.justify(theme);
-                let y_align = conrod_core::position::Align::End;
+                    // Retrieve styling.
+                    let color = style.color(theme);
+                    let font_size = style.font_size(theme);
+                    let line_spacing = style.line_spacing(theme);
+                    let justify = style.justify(theme);
+                    let y_align = conrod_core::position::Align::End;
 
-                let text = &state.string;
-                let line_infos = &state.line_infos;
+                    let text = &state.string;
+                    let line_infos = &state.line_infos;
 
-                // Convert conrod coordinates to pixel coordinates.
-                let trans_x = |x: Scalar| (x + ui_win_w / 2.0) * dpi_factor as Scalar;
-                let trans_y = |y: Scalar| ((-y) + ui_win_h / 2.0) * dpi_factor as Scalar;
+                    // Convert conrod coordinates to pixel coordinates.
+                    let trans_x = |x: Scalar| (x + ui_win_w / 2.0) * dpi_factor as Scalar;
+                    let trans_y = |y: Scalar| ((-y) + ui_win_h / 2.0) * dpi_factor as Scalar;
 
-                // Produce the text layout iterators.
-                let lines = line_infos.iter().map(|info| &text[info.byte_range()]);
-                let line_rects = text::line::rects(line_infos.iter(), font_size, rect,
-                                                   justify, y_align, line_spacing);
+                    // Produce the text layout iterators.
+                    let lines = line_infos.iter().map(|info| &text[info.byte_range()]);
+                    let line_rects = text::line::rects(
+                        line_infos.iter(),
+                        font_size,
+                        rect,
+                        justify,
+                        y_align,
+                        line_spacing,
+                    );
 
-                // Grab the positioned glyphs from the text primitives.
-                let scale = text::f32_pt_to_scale(font_size as f32 * dpi_factor);
-                let positioned_glyphs = lines.zip(line_rects).flat_map(|(line, line_rect)| {
-                    let (x, y) = (trans_x(line_rect.left()) as f32, trans_y(line_rect.bottom()) as f32);
-                    let point = text::rt::Point { x, y };
-                    font.layout(line, scale, point)
-                });
+                    // Grab the positioned glyphs from the text primitives.
+                    let scale = text::f32_pt_to_scale(font_size as f32 * dpi_factor);
+                    let positioned_glyphs = lines.zip(line_rects).flat_map(|(line, line_rect)| {
+                        let (x, y) = (
+                            trans_x(line_rect.left()) as f32,
+                            trans_y(line_rect.bottom()) as f32,
+                        );
+                        let point = text::rt::Point { x, y };
+                        font.layout(line, scale, point)
+                    });
 
-                // Reuse the mesh allocation if possible at this entry if possible; we
-                // then clear it to avoid using stale entries.
-                let mesh = entry.or_insert_with(Mesh::new);
-                mesh.clear();
+                    // Reuse the mesh allocation if possible at this entry if possible; we
+                    // then clear it to avoid using stale entries.
+                    let mesh = entry.or_insert_with(Mesh::new);
+                    mesh.clear();
 
-                let color = srgba_to_linear(color.to_fsa().into());
+                    let color = srgba_to_linear(color.to_fsa().into());
 
-                positioned_glyphs.for_each(|g| {
-                    match glyph_cache.rect_for(font_id.index(), &g) {
-                        Ok(Some((uv_rect, screen_rect))) => {
-                            let uv = Aabr {
-                                min: Vec2::new(uv_rect.min.x, uv_rect.max.y),
-                                max: Vec2::new(uv_rect.max.x, uv_rect.min.y),
-                            };
-                            let rect = Aabr {
-                                min: Vec2::new(
-                                    vx(screen_rect.min.x as f64 / p_scale_factor
-                                        - ui.win_w / 2.0),
-                                    vy(ui.win_h / 2.0
-                                        - screen_rect.max.y as f64 / p_scale_factor),
-                                ),
-                                max: Vec2::new(
-                                    vx(screen_rect.max.x as f64 / p_scale_factor
-                                        - ui.win_w / 2.0),
-                                    vy(ui.win_h / 2.0
-                                        - screen_rect.min.y as f64 / p_scale_factor),
-                                ),
-                            };
-                            mesh.push_quad(create_ui_quad(rect, uv, color, UiMode::Text));
-                        },
-                        // Glyph not found, no-op.
-                        Ok(None) => {},
-                        // Glyph was found, but was not yet cached; we'll need to add it to the
-                        // cache and retry.
-                        Err(_) => {
-                            // Queue the unknown glyph to be cached.
-                            glyph_missing = true;
+                    positioned_glyphs.for_each(|g| {
+                        match glyph_cache.rect_for(font_id.index(), &g) {
+                            Ok(Some((uv_rect, screen_rect))) => {
+                                let uv = Aabr {
+                                    min: Vec2::new(uv_rect.min.x, uv_rect.max.y),
+                                    max: Vec2::new(uv_rect.max.x, uv_rect.min.y),
+                                };
+                                let rect = Aabr {
+                                    min: Vec2::new(
+                                        vx(screen_rect.min.x as f64 / p_scale_factor
+                                            - ui.win_w / 2.0),
+                                        vy(ui.win_h / 2.0
+                                            - screen_rect.max.y as f64 / p_scale_factor),
+                                    ),
+                                    max: Vec2::new(
+                                        vx(screen_rect.max.x as f64 / p_scale_factor
+                                            - ui.win_w / 2.0),
+                                        vy(ui.win_h / 2.0
+                                            - screen_rect.min.y as f64 / p_scale_factor),
+                                    ),
+                                };
+                                mesh.push_quad(create_ui_quad(rect, uv, color, UiMode::Text));
+                            },
+                            // Glyph not found, no-op.
+                            Ok(None) => {},
+                            // Glyph was found, but was not yet cached; we'll need to add it to the
+                            // cache and retry.
+                            Err(_) => {
+                                // Queue the unknown glyph to be cached.
+                                glyph_missing = true;
+                            },
                         }
-                    }
 
-                    // NOTE: Important to do this for *all* glyphs to try to make sure that
-                    // any that are uncached are part of the graph.  Because we always
-                    // clear the entire cache whenever a new glyph is encountered, by
-                    // adding and checking all glyphs as they come in we guarantee that (1)
-                    // any glyphs in the text cache are in the queue, and (2) any glyphs
-                    // not in the text cache are either in the glyph cache, or (during our
-                    // processing here) we set the retry flag to force a glyph cache
-                    // update.  Setting the flag causes all glyphs in the current queue to
-                    // become part of the glyph cache during the second call to
-                    // `maintain_internal`, so as long as the cache refresh succeeded,
-                    // during the second call all glyphs will hit this branch as desired.
-                    glyph_cache.queue_glyph(font_id.index(), g);
-                });
-            });
+                        // NOTE: Important to do this for *all* glyphs to try to make sure that
+                        // any that are uncached are part of the graph.  Because we always
+                        // clear the entire cache whenever a new glyph is encountered, by
+                        // adding and checking all glyphs as they come in we guarantee that (1)
+                        // any glyphs in the text cache are in the queue, and (2) any glyphs
+                        // not in the text cache are either in the glyph cache, or (during our
+                        // processing here) we set the retry flag to force a glyph cache
+                        // update.  Setting the flag causes all glyphs in the current queue to
+                        // become part of the glyph cache during the second call to
+                        // `maintain_internal`, so as long as the cache refresh succeeded,
+                        // during the second call all glyphs will hit this branch as desired.
+                        glyph_cache.queue_glyph(font_id.index(), g);
+                    });
+                },
+            );
 
         if glyph_missing {
             if *retry {

@@ -118,7 +118,8 @@ pub fn convert_items_to_database_items(
             // Fast (kinda) path: acquire read for the common case where an id has
             // already been assigned.
             let comp = item.get_item_id_for_database();
-            let item_id = comp.load()
+            let item_id = comp
+                .load()
                 // First, we filter out "impossible" entity IDs--IDs that are larger
                 // than the maximum sequence value (next_id).  This is important
                 // because we update the item ID atomically, *before* we know whether
@@ -148,25 +149,30 @@ pub fn convert_items_to_database_items(
                 // not needed for soundness, and this part can be deferred until we
                 // switch to an execution model where such races are actually possible
                 // during normal gameplay.
-                .and_then(|item_id| Some(if item_id >= new_item_id {
-                    // Try to atomically exchange with our own, "correct" next id.
-                    match comp.compare_exchange(Some(item_id), Some(new_item_id)) {
-                        Ok(_) => {
-                            let item_id = *next_id;
-                            // We won the race, use next_id and increment it.
-                            *next_id += 1;
-                            item_id
-                        },
-                        Err(item_id) => {
-                            // We raced with someone, and they won the race, so we know
-                            // this transaction must abort unless they finish first.  So,
-                            // just assume they will finish first, and use their assigned
-                            // item_id.
-                            EntityId::try_from(item_id?.get())
-                                .expect("We always choose legal EntityIds as item ids")
-                        },
-                    }
-                } else { EntityId::try_from(item_id.get()).expect("We always choose legal EntityIds as item ids") }))
+                .and_then(|item_id| {
+                    Some(if item_id >= new_item_id {
+                        // Try to atomically exchange with our own, "correct" next id.
+                        match comp.compare_exchange(Some(item_id), Some(new_item_id)) {
+                            Ok(_) => {
+                                let item_id = *next_id;
+                                // We won the race, use next_id and increment it.
+                                *next_id += 1;
+                                item_id
+                            },
+                            Err(item_id) => {
+                                // We raced with someone, and they won the race, so we know
+                                // this transaction must abort unless they finish first.  So,
+                                // just assume they will finish first, and use their assigned
+                                // item_id.
+                                EntityId::try_from(item_id?.get())
+                                    .expect("We always choose legal EntityIds as item ids")
+                            },
+                        }
+                    } else {
+                        EntityId::try_from(item_id.get())
+                            .expect("We always choose legal EntityIds as item ids")
+                    })
+                })
                 // Finally, we're in the case where no entity was assigned yet (either
                 // ever, or due to corrections after a rollback).  This proceeds
                 // identically to the "impossible ID" case.
@@ -178,10 +184,15 @@ pub fn convert_items_to_database_items(
                             *next_id += 1;
                             item_id
                         },
-                        Err(item_id) => {
-                            EntityId::try_from(item_id.expect("TODO: Fix handling of reset to None when we have concurrent writers.").get())
-                                .expect("We always choose legal EntityIds as item ids")
-                        },
+                        Err(item_id) => EntityId::try_from(
+                            item_id
+                                .expect(
+                                    "TODO: Fix handling of reset to None when we have concurrent \
+                                     writers.",
+                                )
+                                .get(),
+                        )
+                        .expect("We always choose legal EntityIds as item ids"),
                     }
                 });
 

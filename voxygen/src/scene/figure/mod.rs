@@ -1229,12 +1229,13 @@ impl FigureMgr {
         let rel_vel = (vel.0 - physics.ground_vel) / scale.map_or(1.0, |s| s.0);
 
         // Priortise CharacterActivity as the source of the look direction
-        let look_dir = character_activity.and_then(|ca| ca.look_dir)
-                // Failing that, take the controller as the source of truth
-                .or_else(|| controller.map(|c| c.inputs.look_dir))
-                // If that still didn't work, fall back to the interpolation orientation
-                .or_else(|| interpolated.map(|i| i.ori.look_dir()))
-                .unwrap_or_default();
+        let look_dir = character_activity
+            .and_then(|ca| ca.look_dir)
+            // Failing that, take the controller as the source of truth
+            .or_else(|| controller.map(|c| c.inputs.look_dir))
+            // If that still didn't work, fall back to the interpolation orientation
+            .or_else(|| interpolated.map(|i| i.ori.look_dir()))
+            .unwrap_or_default();
         let is_viewpoint = data.scene_data.viewpoint_entity == entity;
         let viewpoint_camera_mode = if is_viewpoint {
             data.camera_mode
@@ -6912,16 +6913,16 @@ impl FigureMgr {
         let items = ecs.read_storage::<PickupItem>();
         let thrown_items = ecs.read_storage::<ThrownItem>();
         (
-                &ecs.entities(),
-                &ecs.read_storage::<Pos>(),
-                ecs.read_storage::<Ori>().maybe(),
-                &ecs.read_storage::<Body>(),
-                ecs.read_storage::<Health>().maybe(),
-                ecs.read_storage::<Inventory>().maybe(),
-                ecs.read_storage::<Scale>().maybe(),
-                ecs.read_storage::<Collider>().maybe(),
-                ecs.read_storage::<Object>().maybe(),
-            )
+            &ecs.entities(),
+            &ecs.read_storage::<Pos>(),
+            ecs.read_storage::<Ori>().maybe(),
+            &ecs.read_storage::<Body>(),
+            ecs.read_storage::<Health>().maybe(),
+            ecs.read_storage::<Inventory>().maybe(),
+            ecs.read_storage::<Scale>().maybe(),
+            ecs.read_storage::<Collider>().maybe(),
+            ecs.read_storage::<Object>().maybe(),
+        )
             .join()
             // Don't render dead entities
             .filter(|(_, _, _, _, health, _, _, _, _)| health.is_none_or(|h| !h.is_dead))
@@ -6951,7 +6952,7 @@ impl FigureMgr {
                             _ => items.get(entity).map(|item| ItemKey::from(item.item())),
                         },
                         _ => None,
-                    }
+                    },
                 ) {
                     drawer.draw(model, bound);
                 }
@@ -7013,8 +7014,8 @@ impl FigureMgr {
             ecs.read_storage::<Collider>().maybe(),
         )
             .join()
-        // Don't render dead entities
-        .filter(|(_, _, _, _, health, _)| health.is_none_or(|h| !h.is_dead))
+            // Don't render dead entities
+            .filter(|(_, _, _, _, health, _)| health.is_none_or(|h| !h.is_dead))
         {
             if let Some((sprite_instances, data)) = self
                 .get_sprite_instances(entity, body, collider)
@@ -7107,11 +7108,11 @@ impl FigureMgr {
             ecs.read_storage::<Object>().maybe(),
         )
             .join()
-        // Don't render dead entities
-        .filter(|(_, _, _, health, _, _, _, _)| health.is_none_or(|h| !h.is_dead))
-        // Don't render player
-        .filter(|(entity, _, _, _, _, _, _, _)| *entity != viewpoint_entity)
-        .filter(|(_, _, _, _, _, _, _, obj)| !self.should_flicker(*time, *obj))
+            // Don't render dead entities
+            .filter(|(_, _, _, health, _, _, _, _)| health.is_none_or(|h| !h.is_dead))
+            // Don't render player
+            .filter(|(entity, _, _, _, _, _, _, _)| *entity != viewpoint_entity)
+            .filter(|(_, _, _, _, _, _, _, obj)| !self.should_flicker(*time, *obj))
         {
             if let Some((bound, model, atlas)) = self.get_model_for_render(
                 tick,

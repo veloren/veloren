@@ -229,7 +229,9 @@ fn event_fn(res: notify::Result<notify::Event>, sender: &mpsc::Sender<String>) {
                     .filter(|p| p.extension().map(|e| e == "rs").unwrap_or(false))
                     .map(|p| p.to_string_lossy().into_owned())
                     // Signal reloader
-                    .for_each(|p| { let _ = sender.send(p); });
+                    .for_each(|p| {
+                        let _ = sender.send(p);
+                    });
             }
         },
         Err(e) => error!(?e, "hotreload watcher error."),
