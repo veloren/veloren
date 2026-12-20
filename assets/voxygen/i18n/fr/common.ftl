@@ -115,3 +115,4 @@ hud-diary-sections-character-title = Personnage
 hud-diary-sections-abilities-title = Capacités
 hud-waypoint = Repère
 hud-battle-mode = Mode de combat
+common-kind-quest = Quête

@@ -115,3 +115,8 @@ main-login-banned_until =
     Jusqu'au : { $end_date }
 main-singleplayer-map_large_extra_warning = Ces paramètres prendraient autant de ressources que générer environ { $count } mondes avec les options par défaut.
 main-credits-sound = Audio
+main-remember-password = Se souvenir du mot de passe
+main-login-credentials_not_provided = Aucun identifiant ou mot de passe n'a été saisi.
+main-login-enter-credentials = Saisissez vos identifiants pour le serveur d'authentification : { $server }
+main-login-enter-username = Saisissez votre Nom d'utilisateur pour rejoindre
+main-login-trust-auth-server-warning = Le serveur que vous essayez de rejoindre utilise le serveur d'authentification " { $server } ", mais vous n'avez pas précédemment indiqué que celui-ci était de confiance. Le serveur d'authentification ne sera pas capable de déterminer votre mot de passe, mais il pourrait tout de même être capable d'usurper votre identité.
