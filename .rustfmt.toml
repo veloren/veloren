@@ -5,8 +5,7 @@ hard_tabs = false
 format_code_in_doc_comments = true
 format_strings = true
 wrap_comments = true
-#temporary disabled because of bug #461
-#normalize_doc_attributes = true
+normalize_doc_attributes = true
 
 reorder_impl_items = true
 
