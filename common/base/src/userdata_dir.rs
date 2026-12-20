@@ -16,7 +16,7 @@ const VELOREN_USERDATA_ENV: &str = "VELOREN_USERDATA";
 ///   3. The CARGO_WORKSPACE_DIR/userdata compile time environment variable
 ///      defined in .cargo/config.toml
 ///
-/// ### `VELOREN_USERDATA_STRATEGY` environment variable
+/// # `VELOREN_USERDATA_STRATEGY` environment variable
 ///
 /// Read during compilation and useful to set when compiling for distribution.
 ///

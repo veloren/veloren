@@ -873,9 +873,9 @@ impl StateExt for State {
                                     player_pos.map_or(Vec3::zero(), |p| p.0),
                                     // This sucks. Because the character body is not retrieved from
                                     // storage immedaitely, we have to give players a 'default
-                                    // body' for a brief moment
-                                    // until it arrives. Don't worry, it gets replaced
-                                    // very soon afterwards as part of server <-> rtsim sync.
+                                    // body' for a brief moment until it arrives. Don't worry, it
+                                    // gets replaced very soon afterwards as part of server <->
+                                    // rtsim sync.
                                     comp::Body::default(),
                                     SimulationMode::Loaded,
                                 ))

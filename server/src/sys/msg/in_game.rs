@@ -475,8 +475,7 @@ impl<'a> System<'a> for Sys {
                                 }
 
                                 // How far the player is permitted to stray from the correct
-                                // position (perhaps due to
-                                // latency problems).
+                                // position (perhaps due to latency problems).
                                 const POSITION_THRESHOLD: f32 = 16.0;
 
                                 // The position can either be sensible with respect to either the
@@ -486,17 +485,15 @@ impl<'a> System<'a> for Sys {
                                     [old_vel.0, new_vel.0].into_iter().any(|ref_vel| {
                                         let rpos = new_pos.0 - old_pos.0;
                                         // Determine whether the change in position is broadly
-                                        // consistent with both
-                                        // the magnitude and direction of the velocity, with
-                                        // appropriate thresholds.
+                                        // consistent with both the magnitude and direction of the
+                                        // velocity, with appropriate thresholds.
                                         LineSegment3 {
                                             start: Vec3::zero(),
                                             end: ref_vel * dt.0,
                                         }
                                         .projected_point(rpos)
                                         // + 1.5 accounts for minor changes in position without
-                                        //   corresponding
-                                        // velocity like block hopping/snapping
+                                        //   corresponding velocity like block hopping/snapping
                                         .distance_squared(rpos)
                                             < (rpos.magnitude() * 0.5 + 1.5 + POSITION_THRESHOLD)
                                                 .powi(2)

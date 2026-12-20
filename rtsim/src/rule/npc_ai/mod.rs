@@ -969,11 +969,10 @@ fn villager(visiting_site: SiteId) -> impl Action<DefaultState> {
                 {
                     let wait_time = ctx.rng.random_range(100.0..300.0);
                     // We don't use Z coordinates for seats because they are complicated to
-                    // calculate from the Ramp procedural generation
-                    // and using goto_2d seems to work just fine. However it also means that NPC
-                    // will never go seat on the stands on the first floor of
-                    // the arena. This is a compromise that was made because in the current arena
-                    // procedural generation there is also no pathways to the
+                    // calculate from the Ramp procedural generation and using goto_2d seems to work
+                    // just fine. However it also means that NPC will never go seat on the stands on
+                    // the first floor of the arena. This is a compromise that was made because in
+                    // the current arena procedural generation there is also no pathways to the
                     // stands on the first floor for NPCs.
                     let arena_center =
                         Vec3::new(arena.center.x, arena.center.y, arena.base).as_::<f32>();
