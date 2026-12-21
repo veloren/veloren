@@ -73,15 +73,17 @@ pub fn userdata_dir() -> PathBuf {
                 let mut path = exe_path;
                 path.pop();
                 path.push("userdata");
+                #[rustfmt::skip]
                 warn!(
                     "This binary is outside the project folder where it was compiled ({}) and was \
                      not compiled with VELOREN_USERDATA_STRATEGY set to \"system\" or \
                      \"executable\". Falling back the to the \"executable\" strategy (the \
-                     userdata folder will be placed in the same folder as the executable: {}) \
-                     \nNOTE: You can manually select a userdata folder (overriding this automatic \
+                     userdata folder will be placed in the same folder as the executable: {})\n\
+                     NOTE: You can manually select a userdata folder (overriding this automatic \
                      selection) by setting the environment variable {} to the desired directory \
-                     before running. \nNOTE: If you have not moved the executable this can occur \
-                     when using a custom cargo target-dir that is not inside the project folder.",
+                     before running.\n\
+                     NOTE: If you have not moved the executable this can occur when using a \
+                     custom cargo target-dir that is not inside the project folder.",
                     project_path.display(),
                     path.display(),
                     VELOREN_USERDATA_ENV,
