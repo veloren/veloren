@@ -924,3 +924,6 @@ name-body-crustacean-soldier_crab =
 name-body-quadruped_low-snaretongue =
     .fem = Lancollet
     .masc = Lancollet
+name-body-biped_small-umber_legoom =
+    .fem = Laidgume obscure
+    .masc = Laidgume obscur
