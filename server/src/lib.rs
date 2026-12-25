@@ -955,12 +955,14 @@ impl Server {
                 Anchor::Entity(anchor_entity) => Some(*anchor_entity),
                 _ => None,
             })
-            // We allow Anchor::Entity(_) -> Anchor::Chunk(_) connections, since they can't chain further.
+            // We allow Anchor::Entity(_) -> Anchor::Chunk(_) connections, since they can't chain
+            // further.
             //
-            // NOTE: The entity with `Anchor::Entity` will unload one tick after the entity with `Anchor::Chunk`.
+            // NOTE: The entity with `Anchor::Entity` will unload one tick after the entity with
+            // `Anchor::Chunk`.
             .filter(|anchor_entity| match anchors.get(*anchor_entity) {
                 Some(Anchor::Entity(_)) => true,
-                Some(Anchor::Chunk(_)) | None => false
+                Some(Anchor::Chunk(_)) | None => false,
             })
             .collect();
         drop(anchors);

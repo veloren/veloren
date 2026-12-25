@@ -1615,12 +1615,18 @@ impl Widget for Video<'_> {
         // Bit Depth
         let bit_depths: Vec<u16> = correct_res
             .iter()
-            .filter(
-                |mode| match self.global_state.settings.graphics.fullscreen.refresh_rate_millihertz {
+            .filter(|mode| {
+                match self
+                    .global_state
+                    .settings
+                    .graphics
+                    .fullscreen
+                    .refresh_rate_millihertz
+                {
                     Some(refresh_rate) => mode.refresh_rate_millihertz() == refresh_rate,
                     None => true,
-                },
-            )
+                }
+            })
             // TODO: why do we sort by this and then map to it?
             .sorted_by_key(|mode| mode.bit_depth())
             .map(|mode| mode.bit_depth())

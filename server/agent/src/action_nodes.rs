@@ -719,15 +719,18 @@ impl AgentData<'_> {
             agent.bearing += (diff * 0.1 - agent.bearing * 0.01)
                 * agent.psyche.idle_wander_factor.max(0.0).sqrt()
                 * agent.psyche.aggro_range_multiplier.max(0.0).sqrt();
-            if let Some(patrol_origin) = agent.patrol_origin
+            if let Some(patrol_origin) = agent
+                .patrol_origin
                 // Use owner as patrol origin otherwise
-                .or_else(|| if let Some(Alignment::Owned(owner_uid)) = self.alignment
-                    && let Some(owner) = get_entity_by_id(*owner_uid, read_data)
-                    && let Some(pos) = read_data.positions.get(owner)
-                {
-                    Some(pos.0)
-                } else {
-                    None
+                .or_else(|| {
+                    if let Some(Alignment::Owned(owner_uid)) = self.alignment
+                        && let Some(owner) = get_entity_by_id(*owner_uid, read_data)
+                        && let Some(pos) = read_data.positions.get(owner)
+                    {
+                        Some(pos.0)
+                    } else {
+                        None
+                    }
                 })
             {
                 agent.bearing += ((patrol_origin.xy() - self.pos.0.xy())
@@ -1506,8 +1509,10 @@ impl AgentData<'_> {
                     if c.static_data.vertical_angle_offset != 0.0 {
                         let cross_z = vek::Vec3::unit_z().cross(*dir).normalized();
                         Dir::from_unnormalized(
-                            vek::Quaternion::rotation_3d(c.static_data.vertical_angle_offset, cross_z)
-                                * *dir,
+                            vek::Quaternion::rotation_3d(
+                                c.static_data.vertical_angle_offset,
+                                cross_z,
+                            ) * *dir,
                         )
                         .unwrap_or(dir)
                     } else {

@@ -107,7 +107,8 @@ impl CombinedSource {
     fn plugin_path(&self, index: &AssetSource) -> Option<PathBuf> {
         match index {
             AssetSource::FileSystem => Some(ASSETS_PATH.clone()),
-            AssetSource::Plugin { index } => self.plugin_list
+            AssetSource::Plugin { index } => self
+                .plugin_list
                 .read()
                 .unwrap()
                 .get(*index)

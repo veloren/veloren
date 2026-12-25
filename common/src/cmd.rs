@@ -1309,9 +1309,9 @@ impl ServerChatCommand {
     /// keywords with their associated commands
     pub fn iter_with_keywords() -> impl Iterator<Item = (&'static str, Self)> {
         Self::iter()
-        // Go through all the shortcuts first
-        .filter_map(|c| c.short_keyword().map(|s| (s, c)))
-        .chain(Self::iter().map(|c| (c.keyword(), c)))
+            // Go through all the shortcuts first
+            .filter_map(|c| c.short_keyword().map(|s| (s, c)))
+            .chain(Self::iter().map(|c| (c.keyword(), c)))
     }
 
     pub fn needs_role(&self) -> Option<comp::AdminRole> { self.data().needs_role }
@@ -1352,9 +1352,9 @@ impl FromStr for ServerChatCommand {
 
     fn from_str(keyword: &str) -> Result<ServerChatCommand, ()> {
         Self::iter()
-        // Go through all the shortcuts first
-        .filter_map(|c| c.short_keyword().map(|s| (s, c)))
-        .chain(Self::iter().map(|c| (c.keyword(), c)))
+            // Go through all the shortcuts first
+            .filter_map(|c| c.short_keyword().map(|s| (s, c)))
+            .chain(Self::iter().map(|c| (c.keyword(), c)))
             // Find command with matching string as keyword
             .find_map(|(kwd, command)| (kwd == keyword).then_some(command))
             // Return error if not found

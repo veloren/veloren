@@ -516,7 +516,8 @@ fn directions<S: State>(session: DialogueSession) -> impl Action<S> {
     now(move |ctx, _| {
         let mut responses = Vec::new();
 
-        for actor in ctx.data
+        for actor in ctx
+            .data
             .quests
             .related_actors(session.target)
             .filter(|actor| *actor != ctx.actor_id)

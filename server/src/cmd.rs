@@ -1001,10 +1001,10 @@ fn handle_make_sprite(
         let pos = position(server, target, "target")?;
         let pos = pos.0.map(|e| e.floor() as i32);
         let old_block = server
-                .state
-                .get_block(pos)
-                // TODO: Make more principled.
-                .unwrap_or_else(|| Block::air(SpriteKind::Empty));
+            .state
+            .get_block(pos)
+            // TODO: Make more principled.
+            .unwrap_or_else(|| Block::air(SpriteKind::Empty));
         let set_block = |block| {
             server.state.set_block(pos, block);
             #[cfg(feature = "persistent_world")]
@@ -5172,10 +5172,10 @@ fn ban_end_date(
         .map(|duration| chrono::Duration::from_std(duration.into()))
         .transpose()
         .map_err(|err| {
-            Content::localized_with_args(
-                "command-parse-duration-error",
-                [("error", format!("{err:?}"))]
-            )
+            Content::localized_with_args("command-parse-duration-error", [(
+                "error",
+                format!("{err:?}"),
+            )])
         })?
         // On overflow (someone adding some ridiculous time span), just make the ban infinite.
         // (end date of None is an infinite ban)
@@ -6344,7 +6344,9 @@ fn handle_scale(
         let scale = scale.clamped(0.025, 1000.0);
         insert_or_replace_component(server, target, comp::Scale(scale), "target")?;
         if reset_mass.unwrap_or(true) {
-            let mass = server.state.ecs()
+            let mass = server
+                .state
+                .ecs()
                 .read_storage::<comp::Body>()
                 .get(target)
                 // Mass is derived from volume, which changes with the third power of scale

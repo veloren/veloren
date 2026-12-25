@@ -403,7 +403,7 @@ impl Camera {
                     let transformed = Vec3::new(pos.x, pos.y, pos.z);
                     transformed + 0.6 * (fwd.cross(*padding) + fwd.cross(*padding).cross(fwd))
                 })
-                .chain([(self.focus - self.forward() * (self.dist + 0.5))])  // Padding to behind
+                .chain([(self.focus - self.forward() * (self.dist + 0.5))]) // Padding to behind
                 .map(|pos| {
                     match terrain
                         .ray(self.focus, pos)

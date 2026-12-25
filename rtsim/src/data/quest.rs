@@ -73,10 +73,11 @@ impl Quests {
     pub fn related_to(&self, actor: impl Into<ActorId>) -> impl Iterator<Item = QuestId> + '_ {
         match self.related_quests.get(&actor.into()) {
             Some(quests) => Either::Left(
-                quests.iter()
-                // Don't consider resolved quests to be related
-                .filter(|id| self.get(**id).is_some_and(|q| q.resolution().is_none()))
-                .copied(),
+                quests
+                    .iter()
+                    // Don't consider resolved quests to be related
+                    .filter(|id| self.get(**id).is_some_and(|q| q.resolution().is_none()))
+                    .copied(),
             ),
             None => Either::Right(core::iter::empty()),
         }

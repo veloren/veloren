@@ -1200,7 +1200,8 @@ impl<'pass_ref, 'pass: 'pass_ref> TerrainDrawer<'pass_ref, 'pass> {
 
         let submodel = model.submodel(index_range);
 
-        if self.atlas_textures
+        if self
+            .atlas_textures
             // Check if we are still using the same atlas texture as the previous drawn
             // chunk
             .filter(|current_atlas_textures| Arc::ptr_eq(current_atlas_textures, atlas_textures))
@@ -1237,8 +1238,12 @@ impl<'pass_ref, 'pass: 'pass_ref> ParticleDrawer<'pass_ref, 'pass> {
             self.render_pass
                 .set_vertex_buffer(1, instances.buf().slice(..));
             self.render_pass
-            // TODO: since we cast to u32 maybe this should returned by the len/count functions?
-            .draw_indexed(0..model.len() as u32 / 4 * 6, 0, 0..instances.count() as u32);
+                // TODO: since we cast to u32 maybe this should returned by the len/count functions?
+                .draw_indexed(
+                    0..model.len() as u32 / 4 * 6,
+                    0,
+                    0..instances.count() as u32,
+                );
         }
     }
 }

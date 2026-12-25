@@ -58,7 +58,8 @@ impl<'a> System<'a> for Sys {
             .par_bridge()
             .map_init(
                 || (chunk_send_bus.emitter(), client_disconnect_events.emitter()),
-                |(chunk_send_emitter, client_disconnect_emitter), (entity, client, maybe_presence)| {
+                |(chunk_send_emitter, client_disconnect_emitter),
+                 (entity, client, maybe_presence)| {
                     let mut chunk_requests = Vec::new();
                     let _ = super::try_recv_all(client, 5, |client, msg| {
                         // SPECIAL CASE: LOD zone requests can be sent by non-present players
@@ -85,7 +86,8 @@ impl<'a> System<'a> for Sys {
                                         pos.0.xy().map(|e| e as f64).distance_squared(
                                             key.map(|e| e as f64 + 0.5)
                                                 * TerrainChunkSize::RECT_SIZE.map(|e| e as f64),
-                                        ) < ((presence.terrain_view_distance.current() as f64 - 1.0
+                                        ) < ((presence.terrain_view_distance.current() as f64
+                                            - 1.0
                                             + 2.5 * 2.0_f64.sqrt())
                                             * TerrainChunkSize::RECT_SIZE.x as f64)
                                             .powi(2)
@@ -109,8 +111,8 @@ impl<'a> System<'a> for Sys {
                                 },
                                 _ => {
                                     debug!(
-                                        "Kicking possibly misbehaving client due to invalud terrain \
-                                         request"
+                                        "Kicking possibly misbehaving client due to invalud \
+                                         terrain request"
                                     );
                                     client_disconnect_emitter.emit(ClientDisconnectEvent(
                                         entity,
@@ -127,11 +129,7 @@ impl<'a> System<'a> for Sys {
                     // entity simulation occurs within a minimum radius around the
                     // player.
                     if let Some(pos) = positions.get(entity) {
-                        let player_chunk = pos
-                            .0
-                            .xy()
-                            .as_::<i32>()
-                            .wpos_to_cpos();
+                        let player_chunk = pos.0.xy().as_::<i32>().wpos_to_cpos();
                         for rpos in Spiral2d::new().take((crate::MIN_VD as usize + 1).pow(2)) {
                             let key = player_chunk + rpos;
                             if terrain.get_key(key).is_none() {

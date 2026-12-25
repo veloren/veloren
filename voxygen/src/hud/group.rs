@@ -508,19 +508,23 @@ impl Widget for Group<'_> {
                     }
                     // Panel Text
                     Text::new(&char_name)
-                     .top_left_with_margins_on(state.ids.member_panels_frame[i], -22.0, 22.0 + hardcore.map_or(0.0, |_| 20.0))
-                     .font_size(20)
-                     .font_id(self.fonts.cyri.conrod_id)
-                     .color(BLACK)
-                     .w(300.0) // limit name length display
-                     .set(state.ids.member_panels_txt_bg[i], ui);
+                        .top_left_with_margins_on(
+                            state.ids.member_panels_frame[i],
+                            -22.0,
+                            22.0 + hardcore.map_or(0.0, |_| 20.0),
+                        )
+                        .font_size(20)
+                        .font_id(self.fonts.cyri.conrod_id)
+                        .color(BLACK)
+                        .w(300.0) // limit name length display
+                        .set(state.ids.member_panels_txt_bg[i], ui);
                     Text::new(&char_name)
-                            .bottom_left_with_margins_on(state.ids.member_panels_txt_bg[i], 2.0, 2.0)
-                            .font_size(20)
-                            .font_id(self.fonts.cyri.conrod_id)
-                            .color(if is_leader { ERROR_COLOR } else { GROUP_COLOR })
-                            .w(300.0) // limit name length display
-                            .set(state.ids.member_panels_txt[i], ui);
+                        .bottom_left_with_margins_on(state.ids.member_panels_txt_bg[i], 2.0, 2.0)
+                        .font_size(20)
+                        .font_id(self.fonts.cyri.conrod_id)
+                        .color(if is_leader { ERROR_COLOR } else { GROUP_COLOR })
+                        .w(300.0) // limit name length display
+                        .set(state.ids.member_panels_txt[i], ui);
                     let stam_perc = energy.current() / energy.maximum();
                     // Energy
                     Image::new(self.imgs.bar_content)

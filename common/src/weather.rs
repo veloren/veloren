@@ -248,12 +248,7 @@ impl WeatherGrid {
         let cell_pos: Vec2<i32> = to_cell_pos(wpos).as_();
         LOCALITY
             .iter()
-            .map(|l| {
-                self.weather
-                    .get(cell_pos + l)
-                    .cloned()
-                    .unwrap_or_default()
-            })
+            .map(|l| self.weather.get(cell_pos + l).cloned().unwrap_or_default())
             .reduce(|a, b| Weather {
                 cloud: a.cloud.max(b.cloud),
                 rain: a.rain.max(b.rain),

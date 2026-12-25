@@ -615,7 +615,7 @@ fn write_column<R: Rng>(
             .sub(0.5)
             .max(0.0)
             .mul(2.0)
-            .powi(if biome.icy > 0.7 {2} else {1})
+            .powi(if biome.icy > 0.7 { 2 } else { 1 })
             // No stalactites near entrances
             .mul(((col.alt - z_range.end as f32) / 32.0).clamped(0.0, 1.0))
             // Prevent stalactites from blocking cave

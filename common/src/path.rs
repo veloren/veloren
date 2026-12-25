@@ -951,8 +951,10 @@ where
                     .map(|b| !b.is_liquid())
                     .unwrap_or(traversal_cfg.is_target_loaded)
                     || traversal_cfg.can_climb()
-                    || traversal_cfg.can_fly()).then_some(JUMPS.iter())
-                    .into_iter().flatten()
+                    || traversal_cfg.can_fly())
+                .then_some(JUMPS.iter())
+                .into_iter()
+                .flatten(),
             )
             .map(move |dir| (pos, dir))
             .filter(move |(pos, dir)| {
@@ -992,9 +994,12 @@ where
             // Falls
             .chain(walkable.into_iter().filter_map(move |(w, dir)| {
                 let pos = pos + dir;
-                if w ||
-                    vol.get(pos).map(|b| b.is_solid()).unwrap_or(true) ||
-                    vol.get(pos + Vec3::unit_z()).map(|b| b.is_solid()).unwrap_or(true) {
+                if w || vol.get(pos).map(|b| b.is_solid()).unwrap_or(true)
+                    || vol
+                        .get(pos + Vec3::unit_z())
+                        .map(|b| b.is_solid())
+                        .unwrap_or(true)
+                {
                     return None;
                 }
 
@@ -1008,9 +1013,7 @@ where
 
                 // Falling costs a lot.
                 Some((next_node, match down {
-                    1..=2 => {
-                        transition(node, next_node)
-                    }
+                    1..=2 => transition(node, next_node),
                     _ => FALL_COST * (down - 2) as f32,
                 }))
             }))

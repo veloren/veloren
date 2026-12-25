@@ -132,13 +132,14 @@ impl Profile {
         slots: [Option<hud::HotbarSlotContents>; 10],
     ) {
         match character_id {
-            Some(character_id) => self.servers
-              .entry(server.to_string())
-              .or_default()
-              // Get or update the CharacterProfile.
-              .characters
-              .entry(character_id)
-              .or_default(),
+            Some(character_id) => self
+                .servers
+                .entry(server.to_string())
+                .or_default()
+                // Get or update the CharacterProfile.
+                .characters
+                .entry(character_id)
+                .or_default(),
             None => self.transient_character.get_or_insert_default(),
         }
         .hotbar_slots = slots;

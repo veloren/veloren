@@ -360,8 +360,7 @@ impl StateExt for State {
     ) -> EcsEntityBuilder<'_> {
         let body = comp::Body::Ship(ship);
 
-        self
-            .ecs_mut()
+        self.ecs_mut()
             .create_entity_synced()
             .with(pos)
             .with(comp::Vel(Vec3::zero()))
@@ -378,12 +377,15 @@ impl StateExt for State {
             // character_behavior system to recognize a possesed airship;
             // that system should be refactored to use `.maybe()`
             .with(comp::Energy::new(ship.into()))
-            .with(comp::Stats::new({
-                // TODO: I hope it is possible to localize it safely, but
-                // at the same time it's not visible anyway, so let's postpone
-                // this.
-                Content::Plain("Airship".to_string())
-            }, body))
+            .with(comp::Stats::new(
+                {
+                    // TODO: I hope it is possible to localize it safely, but
+                    // at the same time it's not visible anyway, so let's postpone
+                    // this.
+                    Content::Plain("Airship".to_string())
+                },
+                body,
+            ))
             .with(comp::SkillSet::default())
             .with(comp::ActiveAbilities::default())
             .with(comp::Combo::default())
@@ -567,24 +569,35 @@ impl StateExt for State {
                 ecs.write_resource::<crate::chunk_generator::ChunkGenerator>();
             let chunk_pos = self.terrain().pos_key(pos.0.map(|e| e as i32));
             (-(view_distance as i32)..view_distance as i32 + 1)
-            .flat_map(|x| {
-                (-(view_distance as i32)..view_distance as i32 + 1).map(move |y| Vec2::new(x, y))
-            })
-            .map(|offset| offset + chunk_pos)
-            // Filter chunks outside the view distance
-            // Note: calculation from client chunk request filtering
-            .filter(|chunk_key| {
-                pos.0.xy().map(|e| e as f64).distance(
-                    chunk_key.map(|e| e as f64 + 0.5) * TerrainChunkSize::RECT_SIZE.map(|e| e as f64),
-                ) < (view_distance as f64 - 1.0 + 2.5 * 2.0_f64.sqrt())
-                    * TerrainChunkSize::RECT_SIZE.x as f64
-            })
-            .for_each(|chunk_key| {
-                {
-                    let time = (*ecs.read_resource::<TimeOfDay>(), (*ecs.read_resource::<Calendar>()).clone());
-                    chunk_generator.generate_chunk(None, chunk_key, &slow_jobs, Arc::clone(world), &rtsim, index.clone(), time);
-                }
-            });
+                .flat_map(|x| {
+                    (-(view_distance as i32)..view_distance as i32 + 1)
+                        .map(move |y| Vec2::new(x, y))
+                })
+                .map(|offset| offset + chunk_pos)
+                // Filter chunks outside the view distance
+                // Note: calculation from client chunk request filtering
+                .filter(|chunk_key| {
+                    pos.0.xy().map(|e| e as f64).distance(
+                        chunk_key.map(|e| e as f64 + 0.5)
+                            * TerrainChunkSize::RECT_SIZE.map(|e| e as f64),
+                    ) < (view_distance as f64 - 1.0 + 2.5 * 2.0_f64.sqrt())
+                        * TerrainChunkSize::RECT_SIZE.x as f64
+                })
+                .for_each(|chunk_key| {
+                    let time = (
+                        *ecs.read_resource::<TimeOfDay>(),
+                        (*ecs.read_resource::<Calendar>()).clone(),
+                    );
+                    chunk_generator.generate_chunk(
+                        None,
+                        chunk_key,
+                        &slow_jobs,
+                        Arc::clone(world),
+                        &rtsim,
+                        index.clone(),
+                        time,
+                    );
+                });
         }
 
         self.ecs_mut()
@@ -848,23 +861,25 @@ impl StateExt for State {
                     let actor_id = {
                         let rtsim = self.ecs().write_resource::<RtSim>();
                         let mut data = rtsim.state().data_mut();
-                        data
-                            .actors
+                        data.actors
                             .iter()
                             .find(|(_, a)| a.character().map_or(false, |c| c.id == char_id))
                             .map(|(id, _)| id)
                             // Create actors for characters that don't have one
-                            .unwrap_or_else(|| data.actors.create_actor(Actor::new_character(
-                                char_id,
-                                !(char_id.0 as u32), // TODO: This is a rubbish seed
-                                player_pos.map_or(Vec3::zero(), |p| p.0),
-                                // This sucks. Because the character body is not retrieved from
-                                // storage immedaitely, we have to give players a 'default body' for
-                                // a brief moment until it arrives. Don't worry, it gets replaced
-                                // very soon afterwards as part of server <-> rtsim sync.
-                                comp::Body::default(),
-                                SimulationMode::Loaded,
-                            )))
+                            .unwrap_or_else(|| {
+                                data.actors.create_actor(Actor::new_character(
+                                    char_id,
+                                    !(char_id.0 as u32), // TODO: This is a rubbish seed
+                                    player_pos.map_or(Vec3::zero(), |p| p.0),
+                                    // This sucks. Because the character body is not retrieved from
+                                    // storage immedaitely, we have to give players a 'default
+                                    // body' for a brief moment until it arrives. Don't worry, it
+                                    // gets replaced very soon afterwards as part of server <->
+                                    // rtsim sync.
+                                    comp::Body::default(),
+                                    SimulationMode::Loaded,
+                                ))
+                            })
                     };
                     self.write_component_ignore_entity_dead(entity, actor_id);
                     self.ecs()

@@ -413,7 +413,8 @@ impl Inventory {
                 .increase_amount(amount)
                 .map(|_| {
                     // Suceeded in adding the item, so remove it from `src`.
-                    self.remove(src).expect("Already verified that src was populated.");
+                    self.remove(src)
+                        .expect("Already verified that src was populated.");
                 })
                 // Can fail if we exceed `max_amount`
                 .is_ok()

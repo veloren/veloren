@@ -341,18 +341,14 @@ impl Controls {
         );
 
         Container::new(
-            Container::new(
-                Column::with_children(elements)
-                    .spacing(10)
-                    .padding(20),
-            )
-            .style(
-                style::container::Style::color_with_double_cornerless_border(
-                    (22, 18, 16, 255).into(),
-                    (11, 11, 11, 255).into(),
-                    (54, 46, 38, 255).into(),
-                ),
-            )
+            Container::new(Column::with_children(elements).spacing(10).padding(20))
+                .style(
+                    style::container::Style::color_with_double_cornerless_border(
+                        (22, 18, 16, 255).into(),
+                        (11, 11, 11, 255).into(),
+                        (54, 46, 38, 255).into(),
+                    ),
+                )
                 .max_width(1000)
                 .align_x(Align::Center)
                 // .width(Length::Shrink)

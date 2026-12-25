@@ -310,8 +310,9 @@ impl Loadout {
 
     /// Returns all inventory slots provided by equipped loadout items
     pub(super) fn inv_slots_mut(&mut self) -> impl Iterator<Item = &mut InvSlot> {
-        self.slots.iter_mut()
-            .filter_map(|x| x.slot.as_mut().map(|item| item.slots_mut()))  // Discard loadout items that have no slots of their own
+        self.slots
+            .iter_mut()
+            .filter_map(|x| x.slot.as_mut().map(|item| item.slots_mut())) // Discard loadout items that have no slots of their own
             .flat_map(|loadout_slots| loadout_slots.iter_mut()) //Collapse iter of Vec<InvSlot> to iter of InvSlot
     }
 
@@ -321,8 +322,10 @@ impl Loadout {
         impl Iterator<Item = &mut InvSlot>,
         &mut HashMap<ItemDefinitionIdOwned, (Time, u8)>,
     ) {
-        let slots_mut = self.slots.iter_mut()
-            .filter_map(|x| x.slot.as_mut().map(|item| item.slots_mut()))  // Discard loadout items that have no slots of their own
+        let slots_mut = self
+            .slots
+            .iter_mut()
+            .filter_map(|x| x.slot.as_mut().map(|item| item.slots_mut())) // Discard loadout items that have no slots of their own
             .flat_map(|loadout_slots| loadout_slots.iter_mut()); //Collapse iter of Vec<InvSlot> to iter of InvSlot
         (slots_mut, &mut self.recently_unequipped_items)
     }

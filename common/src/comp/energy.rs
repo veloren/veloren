@@ -64,7 +64,8 @@ impl Energy {
         let maximum = modifiers
             .compute_maximum(self.base_max())
             .mul(Self::SCALING_FACTOR_FLOAT)
-            // NaN does not need to be handled here as rust will automatically change to 0 when casting to u32
+            // NaN does not need to be handled here as rust will automatically change to 0 when
+            // casting to u32
             .clamp(0.0, Self::MAX_SCALED_ENERGY as f32) as u32;
 
         (maximum != self.maximum).then_some(maximum)

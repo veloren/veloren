@@ -352,8 +352,8 @@ where
                             && flat[get_index(coord, size)] != VOXEL_NONE
                     })
                     .fold(0, |bits, b| bits << 1 | b as u8)
-                     // Though a vertex AO value only cares whether there was
-                     // an empty side or not, but I still kept this for consistency
+                    // Though a vertex AO value only cares whether there was
+                    // an empty side or not, but I still kept this for consistency
                     .reverse_bits();
                 flat_ao_verts[i] = LUT[bitmap as usize];
             }

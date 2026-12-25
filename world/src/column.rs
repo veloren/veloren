@@ -1114,7 +1114,8 @@ impl<'a> Sampler<'a> for ColumnGen<'a> {
             .max(-humidity.sub(CONFIG.desert_hum))
             .mul(4.0)
             .max(-0.25)
-            // 'Simulate' avalanches moving snow from areas with high gradients to areas with high flux
+            // 'Simulate' avalanches moving snow from areas with high gradients to areas with high
+            // flux
             .add((gradient.unwrap_or(0.0) - 0.5).max(0.0) * 0.1)
             // .add(-flux * 0.003 * gradient.unwrap_or(0.0))
             .add(((marble - 0.5) / 0.5) * 0.25)

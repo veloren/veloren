@@ -154,23 +154,21 @@ impl RoomKind {
                 RoomKind::Seating,
             ],
         };
-        let lottery = rooms.iter()
-                // Filter out rooms that won't fit here.
-                .filter(|kind| kind.fits(max_bounds))
-                // Calculate chance for each room.
-                .map(|room_kind| {
-                    let temp_scale = match room_kind {
-                        RoomKind::Garden => temperature,
-                        _ => 1.0,
-                    };
+        let lottery = rooms
+            .iter()
+            // Filter out rooms that won't fit here.
+            .filter(|kind| kind.fits(max_bounds))
+            // Calculate chance for each room.
+            .map(|room_kind| {
+                let temp_scale = match room_kind {
+                    RoomKind::Garden => temperature,
+                    _ => 1.0,
+                };
 
-                    (
-                        room_kind.chance(room_counts) * temp_scale,
-                        *room_kind,
-                    )
-                })
-                .filter(|(c, _)| *c > 0.0)
-                .collect::<Vec<_>>();
+                (room_kind.chance(room_counts) * temp_scale, *room_kind)
+            })
+            .filter(|(c, _)| *c > 0.0)
+            .collect::<Vec<_>>();
 
         if lottery.is_empty() {
             return None;
@@ -191,17 +189,14 @@ impl RoomKind {
         max_bounds: Aabr<i32>,
         room_counts: &EnumMap<RoomKind, u32>,
     ) -> Option<Lottery<RoomKind>> {
-        let lottery = self.basement_rooms().iter()
-                // Filter out rooms that won't fit here.
-                .filter(|kind| kind.fits(max_bounds))
-                // Calculate chance for each room.
-                .map(|room_kind| {
-                    (
-                        room_kind.chance(room_counts),
-                        *room_kind,
-                    )
-                })
-                .collect::<Vec<_>>();
+        let lottery = self
+            .basement_rooms()
+            .iter()
+            // Filter out rooms that won't fit here.
+            .filter(|kind| kind.fits(max_bounds))
+            // Calculate chance for each room.
+            .map(|room_kind| (room_kind.chance(room_counts), *room_kind))
+            .collect::<Vec<_>>();
 
         if lottery.is_empty() {
             return None;
@@ -1963,16 +1958,13 @@ impl Structure for Tavern {
                             to_dir,
                         )
                         // TOOD: For zoomy worldgen, this a sheared aabb.
-                        .without(
-                            painter
-                                .ramp(
-                                    aabb(Aabb {
-                                        min: (min + to_dir.to_vec2() * 2).with_z(wall.base_alt),
-                                        max: max.with_z(room.bounds.min.z - 1),
-                                    }),
-                                    to_dir,
-                                )
-                        )
+                        .without(painter.ramp(
+                            aabb(Aabb {
+                                min: (min + to_dir.to_vec2() * 2).with_z(wall.base_alt),
+                                max: max.with_z(room.bounds.min.z - 1),
+                            }),
+                            to_dir,
+                        ))
                         .clear();
                 }
                 if let Some((in_dir, _room)) = in_dir_room {

@@ -124,9 +124,15 @@ impl Rule for NpcAi {
                 data.actors
                     .iter_mut()
                     // Don't run AI for dead actors
-                    .filter(|(_, actor)| actor.is_present_and_alive() && !matches!(actor.role, Role::Vehicle))
+                    .filter(|(_, actor)| {
+                        actor.is_present_and_alive() && !matches!(actor.role, Role::Vehicle)
+                    })
                     // Don't run AI for simulated actors every tick
-                    .filter(|(_, actor)| matches!(actor.mode, SimulationMode::Loaded) || (actor.seed as u64 + ctx.event.tick).is_multiple_of(SIMULATED_TICK_SKIP))
+                    .filter(|(_, actor)| {
+                        matches!(actor.mode, SimulationMode::Loaded)
+                            || (actor.seed as u64 + ctx.event.tick)
+                                .is_multiple_of(SIMULATED_TICK_SKIP)
+                    })
                     .filter_map(|(actor_id, actor)| {
                         let npc = actor.npc_mut()?;
                         let controller = std::mem::take(&mut npc.controller);
@@ -139,55 +145,66 @@ impl Rule for NpcAi {
                                 move_home_timer: every_range(400.0..2000.0).chance(0.5),
                             })),
                         });
-                        Some((actor_id, controller, inbox, sentiments, known_reports, brain, ctx.system_data.rtsim_gizmos.tracked.remove(actor_id)))
+                        Some((
+                            actor_id,
+                            controller,
+                            inbox,
+                            sentiments,
+                            known_reports,
+                            brain,
+                            ctx.system_data.rtsim_gizmos.tracked.remove(actor_id),
+                        ))
                     })
                     .collect::<Vec<_>>()
             };
 
-            // The sum of the last `SIMULATED_TICK_SKIP` tick deltatimes is the deltatime since
-            // simulated npcs ran this tick had their ai ran.
+            // The sum of the last `SIMULATED_TICK_SKIP` tick deltatimes is the deltatime
+            // since simulated npcs ran this tick had their ai ran.
             let simulated_dt = last_ticks.iter().sum::<f32>();
 
             // Do a little thinking
             {
                 let data = &*ctx.state.data();
 
-                npc_data
-                    .par_iter_mut()
-                    .for_each(|(actor_id, controller, inbox, sentiments, known_reports, brain, gizmos)| {
+                npc_data.par_iter_mut().for_each(
+                    |(actor_id, controller, inbox, sentiments, known_reports, brain, gizmos)| {
                         let actor = &data.actors[*actor_id];
                         let npc = actor.npc().expect("only NPCs have brains");
 
                         controller.reset(npc);
 
                         #[allow(unused)] // TODO: check if correct
-                        brain.action.tick(&mut NpcCtx {
-                            data,
-                            world: ctx.world,
-                            index: ctx.index,
-                            time_of_day: ctx.event.time_of_day,
-                            time: ctx.event.time,
-                            actor,
-                            npc,
-                            actor_id: *actor_id,
-                            controller,
-                            inbox,
-                            known_reports,
-                            sentiments,
-                            dt: if matches!(actor.mode, SimulationMode::Loaded) {
-                                ctx.event.dt
-                            } else {
-                                simulated_dt
+                        brain.action.tick(
+                            &mut NpcCtx {
+                                data,
+                                world: ctx.world,
+                                index: ctx.index,
+                                time_of_day: ctx.event.time_of_day,
+                                time: ctx.event.time,
+                                actor,
+                                npc,
+                                actor_id: *actor_id,
+                                controller,
+                                inbox,
+                                known_reports,
+                                sentiments,
+                                dt: if matches!(actor.mode, SimulationMode::Loaded) {
+                                    ctx.event.dt
+                                } else {
+                                    simulated_dt
+                                },
+                                rng: ChaChaRng::from_seed(rand::rng().random::<[u8; 32]>()),
+                                gizmos: gizmos.as_mut(),
+                                system_data: &*ctx.system_data,
+                                current_action_priority: 0,
                             },
-                            rng: ChaChaRng::from_seed(rand::rng().random::<[u8; 32]>()),
-                            gizmos: gizmos.as_mut(),
-                            system_data: &*ctx.system_data,
-                            current_action_priority: 0,
-                        }, &mut ());
+                            &mut (),
+                        );
 
                         // If an input wasn't processed by the brain, we no longer have a use for it
                         inbox.clear();
-                    });
+                    },
+                );
             }
 
             // Reinsert NPC brains
@@ -195,7 +212,9 @@ impl Rule for NpcAi {
             let mut to_update = Vec::with_capacity(npc_data.len());
             for (npc_id, controller, inbox, sentiments, known_reports, brain, gizmos) in npc_data {
                 to_update.push(npc_id);
-                let npc = data.actors[npc_id].npc_mut().expect("only NPCs have brains");
+                let npc = data.actors[npc_id]
+                    .npc_mut()
+                    .expect("only NPCs have brains");
                 npc.controller = controller;
                 npc.brain = Some(brain);
                 npc.inbox = inbox;
@@ -362,7 +381,8 @@ fn socialize() -> impl Action<EveryRange> {
                     // After talking, wait for a while
                     .then(idle().repeat().stop_if(timeout(4.0)))
                     .map(|_, _| ())
-                    .r().l();
+                    .r()
+                    .l();
             }
         }
         idle().r()
@@ -433,7 +453,9 @@ fn pirate(is_leader: bool) -> impl Action<DefaultState> {
                                 };
                                 ctx.actor.wpos.distance_squared(follow_npc.wpos) < 6.0f32.powi(2)
                             })
-                            .then(just(move |ctx, _| ctx.controller.send_msg(npc, NpcMsg::RequestHire)))
+                            .then(just(move |ctx, _| {
+                                ctx.controller.send_msg(npc, NpcMsg::RequestHire)
+                            }))
                             .debug(|| "inviting raid participant")
                             .l()
                     } else {
@@ -449,9 +471,7 @@ fn pirate(is_leader: bool) -> impl Action<DefaultState> {
                             .filter(|npc_id| {
                                 ctx.data.actors.get(**npc_id).is_some_and(|npc| {
                                     npc.is_present_and_alive()
-                                        && npc
-                                            .hired()
-                                            .is_some_and(|(a, _)| a == ctx.actor_id)
+                                        && npc.hired().is_some_and(|(a, _)| a == ctx.actor_id)
                                 })
                             })
                             .count();
@@ -503,9 +523,7 @@ fn pirate(is_leader: bool) -> impl Action<DefaultState> {
                     {
                         for &npc_id in site.population.iter() {
                             if let Some(npc) = ctx.data.actors.get(npc_id)
-                                && npc
-                                    .hired()
-                                    .is_some_and(|(actor, _)| actor == ctx.actor_id)
+                                && npc.hired().is_some_and(|(actor, _)| actor == ctx.actor_id)
                             {
                                 ctx.controller.send_msg(npc_id, NpcMsg::EndHire);
                             }
@@ -539,20 +557,21 @@ fn pirate(is_leader: bool) -> impl Action<DefaultState> {
                 // Choose a plaza in the site we're visiting to walk to
                 if let Some(new_pos) = pos {
                     // Walk to a point in the hideout...
-                    Either::Left(travel_to_point(new_pos, 0.5)
-                        .debug(|| "walk to pirate hideout"))
+                    Either::Left(travel_to_point(new_pos, 0.5).debug(|| "walk to pirate hideout"))
                 } else {
                     // If there is no pirate hideout, unset the home.
                     ctx.controller.set_new_home(None);
                     Either::Right(finish())
                 }
-                    // ...then socialize for some time before moving on
-                    .then(socialize()
+                // ...then socialize for some time before moving on
+                .then(
+                    socialize()
                         .repeat()
                         .map_state(|state: &mut DefaultState| &mut state.socialize_timer)
                         .stop_if(timeout(ctx.rng.random_range(30.0..90.0)))
-                        .debug(|| "wait at pirate hideout"))
-                    .map(|_, _| ())
+                        .debug(|| "wait at pirate hideout"),
+                )
+                .map(|_, _| ())
             }))
         } else {
             // Find new home
@@ -584,11 +603,14 @@ fn pirate(is_leader: bool) -> impl Action<DefaultState> {
 fn adventure() -> impl Action<DefaultState> {
     choose(|ctx: &mut NpcCtx, _, consider| {
         // Choose a random site that's fairly close by
-        if let Some(tgt_site) = ctx.data
+        if let Some(tgt_site) = ctx
+            .data
             .sites
             .iter()
             .filter(|(site_id, site)| {
-                site.world_site.is_some_and(|ws| ctx.index.sites.get(ws).any_plot(|p| p.is_workshop())) && (ctx.actor.current_site != Some(*site_id))
+                site.world_site
+                    .is_some_and(|ws| ctx.index.sites.get(ws).any_plot(|p| p.is_workshop()))
+                    && (ctx.actor.current_site != Some(*site_id))
                     && ctx.rng.random_bool(0.25)
             })
             .min_by_key(|(_, site)| site.wpos.as_().distance(ctx.actor.wpos.xy()) as i32)
@@ -601,12 +623,20 @@ fn adventure() -> impl Action<DefaultState> {
             };
             let site_name = util::site_name(ctx, tgt_site).unwrap_or_default();
             // Travel to the site
-            consider.important(just(move |ctx, _| ctx.controller.say(None, Content::localized("npc-speech-moving_on").with_arg("site", site_name.as_str())))
+            consider.important(
+                just(move |ctx, _| {
+                    ctx.controller.say(
+                        None,
+                        Content::localized("npc-speech-moving_on")
+                            .with_arg("site", site_name.as_str()),
+                    )
+                })
                 .then(travel_to_site(tgt_site, 0.6))
                 // Stop for a few minutes
                 .then(villager(tgt_site).repeat().stop_if(timeout(wait_time)))
                 .map(|_, _| ())
-                .boxed())
+                .boxed(),
+            )
         }
     })
     .debug(move || "adventure")
@@ -616,7 +646,7 @@ fn hired(tgt: ActorId) -> impl Action<DefaultState> {
     follow_actor(tgt, 5.0)
         // Stop following if we're no longer hired
         .stop_if(move |ctx: &mut NpcCtx| ctx.actor.hired().is_none_or(|(a, _)| a != tgt))
-        .debug(move|| format!("hired by {tgt:?}"))
+        .debug(move || format!("hired by {tgt:?}"))
         .interrupt_with(move |ctx, _| {
             // End hiring for various reasons
             if let Some((tgt, expires)) = ctx.actor.hired() {
@@ -625,11 +655,15 @@ fn hired(tgt: ActorId) -> impl Action<DefaultState> {
                     ctx.controller.end_hiring();
                     // If the actor exists, tell them that the hiring is over
                     if util::actor_exists(ctx, tgt) {
-                        return Some(goto_actor(tgt, 2.0)
-                            .then(do_dialogue(tgt, |session| {
-                                session.say_statement(Content::localized("npc-dialogue-hire_expired"))
-                            }))
-                            .boxed());
+                        return Some(
+                            goto_actor(tgt, 2.0)
+                                .then(do_dialogue(tgt, |session| {
+                                    session.say_statement(Content::localized(
+                                        "npc-dialogue-hire_expired",
+                                    ))
+                                }))
+                                .boxed(),
+                        );
                     }
                 }
 
@@ -637,47 +671,59 @@ fn hired(tgt: ActorId) -> impl Action<DefaultState> {
                     ctx.controller.end_hiring();
                     // If the actor exists, tell them that the hiring is over
                     if util::actor_exists(ctx, tgt) {
-                        return Some(goto_actor(tgt, 2.0)
-                            .then(do_dialogue(tgt, |session| {
-                                session.say_statement(Content::localized(
-                                    "npc-dialogue-hire_cancelled_unhappy",
-                                ))
-                            }))
-                            .boxed());
+                        return Some(
+                            goto_actor(tgt, 2.0)
+                                .then(do_dialogue(tgt, |session| {
+                                    session.say_statement(Content::localized(
+                                        "npc-dialogue-hire_cancelled_unhappy",
+                                    ))
+                                }))
+                                .boxed(),
+                        );
                     }
                 }
 
-                if let Some(visiting) = ctx.actor.current_site &&
-                   let Some(visiting_site) = ctx.data.sites.get(visiting) &&
-                   let Some(visiting_ws) = visiting_site.world_site &&
-                   let Some(pos) = util::locate_actor(ctx, tgt) &&
-                   let Some(chunk) = ctx.world.sim().get_wpos(pos.xy().as_()) &&
-                   chunk.sites.contains(&visiting_ws) &&
-                   let Some((pid, tavern)) = ctx.index.sites.get(visiting_ws).plots.iter().filter_map(|(pid, plot)| match_some!(plot.kind(), PlotKind::Tavern(t) => (pid, t))).choose(&mut ctx.actor.rng(14))
-                   {
-                    let tavern_name = tavern.name.clone();
-                    return Some(just(move |ctx, _| {
-                        ctx.controller.say(
-                            tgt,
-                            Content::localized("npc-dialogue-hire_arrive_tavern")
-                                .with_arg("tavern", tavern_name.as_str())
+                if let Some(visiting) = ctx.actor.current_site
+                    && let Some(visiting_site) = ctx.data.sites.get(visiting)
+                    && let Some(visiting_ws) = visiting_site.world_site
+                    && let Some(pos) = util::locate_actor(ctx, tgt)
+                    && let Some(chunk) = ctx.world.sim().get_wpos(pos.xy().as_())
+                    && chunk.sites.contains(&visiting_ws)
+                    && let Some((pid, tavern)) = ctx
+                        .index
+                        .sites
+                        .get(visiting_ws)
+                        .plots
+                        .iter()
+                        .filter_map(
+                            |(pid, plot)| match_some!(plot.kind(), PlotKind::Tavern(t) => (pid, t)),
                         )
-                    })
-                    .then(
-                        go_to_tavern(visiting, pid).stop_if(move |ctx: &mut NpcCtx<'_, '_>| {
-                            ctx.actor.hired().is_none_or(|(tgt, _)| {
-                                util::locate_actor(ctx, tgt).is_none_or(|pos|
-                                    ctx.world.sim()
-                                        .get_wpos(pos.xy().as_())
-                                        .is_none_or(|chunk|
-                                            !chunk.sites.contains(&visiting_ws)
-                                        )
-                                )
-                            })
+                        .choose(&mut ctx.actor.rng(14))
+                {
+                    let tavern_name = tavern.name.clone();
+                    return Some(
+                        just(move |ctx, _| {
+                            ctx.controller.say(
+                                tgt,
+                                Content::localized("npc-dialogue-hire_arrive_tavern")
+                                    .with_arg("tavern", tavern_name.as_str()),
+                            )
                         })
-                    )
-                    .map(|_, _| ())
-                    .boxed());
+                        .then(go_to_tavern(visiting, pid).stop_if(
+                            move |ctx: &mut NpcCtx<'_, '_>| {
+                                ctx.actor.hired().is_none_or(|(tgt, _)| {
+                                    util::locate_actor(ctx, tgt).is_none_or(|pos| {
+                                        ctx.world
+                                            .sim()
+                                            .get_wpos(pos.xy().as_())
+                                            .is_none_or(|chunk| !chunk.sites.contains(&visiting_ws))
+                                    })
+                                })
+                            },
+                        ))
+                        .map(|_, _| ())
+                        .boxed(),
+                    );
                 }
             }
 
@@ -749,12 +795,22 @@ fn villager(visiting_site: SiteId) -> impl Action<DefaultState> {
         if state.move_home_timer.should(ctx)
             && let Some(home) = ctx.actor.home
             && Some(home) == ctx.actor.current_site
-            && let Some(home_pop_ratio) = ctx.data.sites.get(home)
+            && let Some(home_pop_ratio) = ctx
+                .data
+                .sites
+                .get(home)
                 .and_then(|site| Some((site, ctx.index.sites.get(site.world_site?))))
-                .and_then(|(site, world_site)| { let houses = world_site.filter_plots(|p| p.is_house()).count(); if houses == 0 { return None } Some(site.population.len() as f32 / houses as f32) } )
+                .and_then(|(site, world_site)| {
+                    let houses = world_site.filter_plots(|p| p.is_house()).count();
+                    if houses == 0 {
+                        return None;
+                    }
+                    Some(site.population.len() as f32 / houses as f32)
+                })
                 // Only consider moving if the population is more than 1.5x the number of homes
                 .filter(|pop_ratio| *pop_ratio > 1.5)
-            && let Some(new_home) = ctx.data
+            && let Some(new_home) = ctx
+                .data
                 .sites
                 .iter()
                 // Don't try to move to the site that's currently our home
@@ -770,19 +826,27 @@ fn villager(visiting_site: SiteId) -> impl Action<DefaultState> {
                     Some((site_id, site, house_count))
                 })
                 // Only select sites that are less densely populated than our own
-                .filter(|(_, site, houses)| (site.population.len() as f32 / *houses as f32) < home_pop_ratio)
+                .filter(|(_, site, houses)| {
+                    (site.population.len() as f32 / *houses as f32) < home_pop_ratio
+                })
                 // Find the closest of the candidate sites
                 .min_by_key(|(_, site, _)| site.wpos.as_().distance(ctx.actor.wpos.xy()) as i32)
                 .map(|(site_id, _, _)| site_id)
         {
             let site_name = util::site_name(ctx, new_home);
-            consider.important(just(move |ctx, _| {
-                if let Some(site_name) = &site_name {
-                    ctx.controller.say(None, Content::localized("npc-speech-migrating").with_arg("site", site_name.as_str()))
-                }
-            })
+            consider.important(
+                just(move |ctx, _| {
+                    if let Some(site_name) = &site_name {
+                        ctx.controller.say(
+                            None,
+                            Content::localized("npc-speech-migrating")
+                                .with_arg("site", site_name.as_str()),
+                        )
+                    }
+                })
                 .then(travel_to_site(new_home, 0.5))
-                .then(just(move |ctx, _| ctx.controller.set_new_home(new_home))));
+                .then(just(move |ctx, _| ctx.controller.set_new_home(new_home))),
+            );
         }
 
         let day_period = ctx.actor.get_day_period(ctx.time_of_day);
@@ -794,21 +858,18 @@ fn villager(visiting_site: SiteId) -> impl Action<DefaultState> {
         let is_raining = ctx.system_data.weather_grid.is_raining(ctx.actor.wpos.xy());
 
         // Go to a house if it's dark
-        if day_period.is_dark()
-            && !matches!(ctx.actor.profession(), Some(Profession::Guard))
-        {
+        if day_period.is_dark() && !matches!(ctx.actor.profession(), Some(Profession::Guard)) {
             consider.important(
                 now(move |ctx, _| {
-                    if let Some(house_wpos) = ctx.data
+                    if let Some(house_wpos) = ctx
+                        .data
                         .sites
                         .get(visiting_site)
                         .and_then(|site| Some(ctx.index.sites.get(site.world_site?)))
                         .and_then(|site| {
                             // Find a house in the site we're visiting
-                            let house = site
-                                .plots()
-                                .filter(|p| p.is_house())
-                                .choose(&mut ctx.rng)?;
+                            let house =
+                                site.plots().filter(|p| p.is_house()).choose(&mut ctx.rng)?;
                             Some(site.tile_center_wpos(house.root_tile()).as_())
                         })
                     {
@@ -818,8 +879,15 @@ fn villager(visiting_site: SiteId) -> impl Action<DefaultState> {
                         })
                         .then(travel_to_point(house_wpos, 0.65))
                         .debug(|| "walk to house")
-                        .then(socialize().repeat().map_state(|state: &mut DefaultState| &mut state.socialize_timer).debug(|| "wait in house"))
-                        .stop_if(|ctx: &mut NpcCtx| ctx.actor.get_day_period(ctx.time_of_day).is_light())
+                        .then(
+                            socialize()
+                                .repeat()
+                                .map_state(|state: &mut DefaultState| &mut state.socialize_timer)
+                                .debug(|| "wait in house"),
+                        )
+                        .stop_if(|ctx: &mut NpcCtx| {
+                            ctx.actor.get_day_period(ctx.time_of_day).is_light()
+                        })
                         .then(just(|ctx, _| {
                             ctx.controller
                                 .say(None, Content::localized("npc-speech-day_time"))
@@ -838,35 +906,42 @@ fn villager(visiting_site: SiteId) -> impl Action<DefaultState> {
         if is_raining && !matches!(ctx.actor.profession(), Some(Profession::Guard)) {
             consider.important(
                 now(move |ctx, _| {
-                    if let Some(house_wpos) = ctx.data
+                    if let Some(house_wpos) = ctx
+                        .data
                         .sites
                         .get(visiting_site)
                         .and_then(|site| Some(ctx.index.sites.get(site.world_site?)))
                         .and_then(|site| {
                             // Find a house in the site we're visiting
-                            let house = site
-                                .plots()
-                                .filter(|p| p.is_house())
-                                .choose(&mut ctx.rng)?;
+                            let house =
+                                site.plots().filter(|p| p.is_house()).choose(&mut ctx.rng)?;
                             Some(site.tile_center_wpos(house.root_tile()).as_())
                         })
                     {
                         just(|ctx, _| {
-                                ctx.controller.say(None, Content::localized("npc-speech-seeking_shelter_rain"))
+                            ctx.controller
+                                .say(None, Content::localized("npc-speech-seeking_shelter_rain"))
                         })
                         .then(travel_to_point(house_wpos, 0.65))
                         .debug(|| "walk to house (rain)")
-                        .then(socialize().repeat().map_state(|state: &mut DefaultState| &mut state.socialize_timer).debug(|| "wait in house (rain)"))
+                        .then(
+                            socialize()
+                                .repeat()
+                                .map_state(|state: &mut DefaultState| &mut state.socialize_timer)
+                                .debug(|| "wait in house (rain)"),
+                        )
                         .stop_if(|ctx: &mut NpcCtx| {
-                                    let is_raining = ctx.system_data.weather_grid.is_raining(ctx.actor.wpos.xy());
-                                    !is_raining
-                    })
+                            let is_raining =
+                                ctx.system_data.weather_grid.is_raining(ctx.actor.wpos.xy());
+                            !is_raining
+                        })
                         .then(just(|ctx, _| {
-                                ctx.controller.say(None, Content::localized("npc-speech-rain_stopped"))
+                            ctx.controller
+                                .say(None, Content::localized("npc-speech-rain_stopped"))
                         }))
                         .map(|_, _| ())
                         .boxed()
-                        } else {
+                    } else {
                         finish().boxed()
                     }
                 })
@@ -876,57 +951,109 @@ fn villager(visiting_site: SiteId) -> impl Action<DefaultState> {
 
         // Go do something fun on evenings and holidays, or on random days.
         if
-            // Ain't no rest for the wicked
-            !matches!(ctx.actor.profession(), Some(Profession::Guard | Profession::Chef))
-            && (matches!(day_period, DayPeriod::Evening) || is_free_time || ctx.rng.random_bool(0.05))
+        // Ain't no rest for the wicked
+        !matches!(
+            ctx.actor.profession(),
+            Some(Profession::Guard | Profession::Chef)
+        ) && (matches!(day_period, DayPeriod::Evening)
+            || is_free_time
+            || ctx.rng.random_bool(0.05))
         {
             let mut fun_activities = Vec::new();
 
             if let Some(ws_id) = ctx.data.sites[visiting_site].world_site {
                 let ws = ctx.index.sites.get(ws_id);
-                if let Some(arena) = ws.plots().find_map(|p| match_some!(p.kind(), PlotKind::DesertCityArena(a) => a)) {
+                if let Some(arena) = ws
+                    .plots()
+                    .find_map(|p| match_some!(p.kind(), PlotKind::DesertCityArena(a) => a))
+                {
                     let wait_time = ctx.rng.random_range(100.0..300.0);
-                    // We don't use Z coordinates for seats because they are complicated to calculate from the Ramp procedural generation
-                    // and using goto_2d seems to work just fine. However it also means that NPC will never go seat on the stands
-                    // on the first floor of the arena. This is a compromise that was made because in the current arena procedural generation
-                    // there is also no pathways to the stands on the first floor for NPCs.
-                    let arena_center = Vec3::new(arena.center.x, arena.center.y, arena.base).as_::<f32>();
+                    // We don't use Z coordinates for seats because they are complicated to
+                    // calculate from the Ramp procedural generation and using goto_2d seems to work
+                    // just fine. However it also means that NPC will never go seat on the stands on
+                    // the first floor of the arena. This is a compromise that was made because in
+                    // the current arena procedural generation there is also no pathways to the
+                    // stands on the first floor for NPCs.
+                    let arena_center =
+                        Vec3::new(arena.center.x, arena.center.y, arena.base).as_::<f32>();
                     let stand_dist = arena.stand_dist as f32;
                     let seat_var_width = ctx.rng.random_range(0..arena.stand_width) as f32;
-                    let seat_var_length = ctx.rng.random_range(-arena.stand_length..arena.stand_length) as f32;
+                    let seat_var_length = ctx
+                        .rng
+                        .random_range(-arena.stand_length..arena.stand_length)
+                        as f32;
                     // Select a seat on one of the 4 arena stands
                     let seat = match ctx.rng.random_range(0..4) {
-                        0 => Vec3::new(arena_center.x - stand_dist + seat_var_width, arena_center.y + seat_var_length, arena_center.z),
-                        1 => Vec3::new(arena_center.x + stand_dist - seat_var_width, arena_center.y + seat_var_length, arena_center.z),
-                        2 => Vec3::new(arena_center.x + seat_var_length, arena_center.y - stand_dist + seat_var_width, arena_center.z),
-                        _ => Vec3::new(arena_center.x + seat_var_length, arena_center.y + stand_dist - seat_var_width, arena_center.z),
+                        0 => Vec3::new(
+                            arena_center.x - stand_dist + seat_var_width,
+                            arena_center.y + seat_var_length,
+                            arena_center.z,
+                        ),
+                        1 => Vec3::new(
+                            arena_center.x + stand_dist - seat_var_width,
+                            arena_center.y + seat_var_length,
+                            arena_center.z,
+                        ),
+                        2 => Vec3::new(
+                            arena_center.x + seat_var_length,
+                            arena_center.y - stand_dist + seat_var_width,
+                            arena_center.z,
+                        ),
+                        _ => Vec3::new(
+                            arena_center.x + seat_var_length,
+                            arena_center.y + stand_dist - seat_var_width,
+                            arena_center.z,
+                        ),
                     };
                     let look_dir = Dir::from_unnormalized(arena_center - seat);
                     // Walk to an arena seat, cheer, sit and dance
-                    let action = just(move |ctx, _| ctx.controller.say(None, Content::localized("npc-speech-arena")))
-                            .then(goto_2d(seat.xy(), 0.6, 1.0).debug(|| "go to arena"))
-                            // Turn toward the centre of the arena and watch the action!
-                            .then(now(move |ctx, _| if ctx.rng.random_bool(0.3) {
-                                just(move |ctx,_| ctx.controller.do_cheer(look_dir)).repeat().stop_if(timeout(5.0)).boxed()
+                    let action = just(move |ctx, _| {
+                        ctx.controller
+                            .say(None, Content::localized("npc-speech-arena"))
+                    })
+                    .then(goto_2d(seat.xy(), 0.6, 1.0).debug(|| "go to arena"))
+                    // Turn toward the centre of the arena and watch the action!
+                    .then(
+                        now(move |ctx, _| {
+                            if ctx.rng.random_bool(0.3) {
+                                just(move |ctx, _| ctx.controller.do_cheer(look_dir))
+                                    .repeat()
+                                    .stop_if(timeout(5.0))
+                                    .boxed()
                             } else if ctx.rng.random_bool(0.15) {
-                                just(move |ctx,_| ctx.controller.do_dance(look_dir)).repeat().stop_if(timeout(5.0)).boxed()
+                                just(move |ctx, _| ctx.controller.do_dance(look_dir))
+                                    .repeat()
+                                    .stop_if(timeout(5.0))
+                                    .boxed()
                             } else {
-                                just(move |ctx,_| ctx.controller.do_sit(look_dir, None)).repeat().stop_if(timeout(15.0)).boxed()
-                            })
-                                .repeat()
-                                .stop_if(timeout(wait_time)))
-                            .map(|_, _| ())
-                            .boxed();
+                                just(move |ctx, _| ctx.controller.do_sit(look_dir, None))
+                                    .repeat()
+                                    .stop_if(timeout(15.0))
+                                    .boxed()
+                            }
+                        })
+                        .repeat()
+                        .stop_if(timeout(wait_time)),
+                    )
+                    .map(|_, _| ())
+                    .boxed();
                     fun_activities.push(action);
                 }
-                if let Some(tavern) = ws.plots.iter().filter_map(|(pid, p)| match_some!(p.kind(), PlotKind::Tavern(_) => pid)).choose(&mut ctx.rng) {
+                if let Some(tavern) = ws
+                    .plots
+                    .iter()
+                    .filter_map(|(pid, p)| match_some!(p.kind(), PlotKind::Tavern(_) => pid))
+                    .choose(&mut ctx.rng)
+                {
                     let wait_time = ctx.rng.random_range(100.0..300.0);
-                    let action = go_to_tavern(visiting_site, tavern).stop_if(timeout(wait_time)).map(|_, _| ()).boxed();
+                    let action = go_to_tavern(visiting_site, tavern)
+                        .stop_if(timeout(wait_time))
+                        .map(|_, _| ())
+                        .boxed();
 
                     fun_activities.push(action);
                 }
             }
-
 
             if !fun_activities.is_empty() {
                 let i = ctx.rng.random_range(0..fun_activities.len());
@@ -1005,13 +1132,17 @@ fn villager(visiting_site: SiteId) -> impl Action<DefaultState> {
             );
         }
 
-        if matches!(ctx.actor.profession(), Some(Profession::Merchant)) && ctx.rng.random_bool(0.8) {
+        if matches!(ctx.actor.profession(), Some(Profession::Merchant)) && ctx.rng.random_bool(0.8)
+        {
             consider.casual(
                 just(|ctx, _| {
                     // Try to direct our speech at nearby actors, if there are any
-                    let (target, phrase) = if ctx.rng.random_bool(0.3) && let Some(other) = ctx.data.actors
-                        .nearby(Some(ctx.actor_id), ctx.actor.wpos, 8.0)
-                        .choose(&mut ctx.rng)
+                    let (target, phrase) = if ctx.rng.random_bool(0.3)
+                        && let Some(other) = ctx
+                            .data
+                            .actors
+                            .nearby(Some(ctx.actor_id), ctx.actor.wpos, 8.0)
+                            .choose(&mut ctx.rng)
                     {
                         (Some(other), "npc-speech-merchant_sell_directed")
                     } else {
@@ -1032,24 +1163,46 @@ fn villager(visiting_site: SiteId) -> impl Action<DefaultState> {
         if matches!(ctx.actor.profession(), Some(Profession::Chef))
             && ctx.rng.random_bool(0.8)
             && let Some(ws_id) = ctx.data.sites[visiting_site].world_site
-            && let Some(tavern) = ctx.index.sites.get(ws_id).plots().filter_map(|p| match_some!(p.kind(), PlotKind::Tavern(a) => a)).choose(&mut ctx.rng)
-            && let Some((bar_pos, room_center)) = tavern.rooms.values().flat_map(|room|
-                room.details.iter().filter_map(|detail| match_some!(detail,
-                    tavern::Detail::Bar { aabr } => {
-                        let center = aabr.center();
-                        (center.with_z(room.bounds.min.z), room.bounds.center().xy())
-                    },
-                ))
-            ).choose(&mut ctx.rng) {
-
-            let face_dir = Dir::from_unnormalized((room_center - bar_pos).as_::<f32>().with_z(0.0)).unwrap_or_else(|| Dir::random_2d(&mut ctx.rng));
+            && let Some(tavern) = ctx
+                .index
+                .sites
+                .get(ws_id)
+                .plots()
+                .filter_map(|p| match_some!(p.kind(), PlotKind::Tavern(a) => a))
+                .choose(&mut ctx.rng)
+            && let Some((bar_pos, room_center)) = tavern
+                .rooms
+                .values()
+                .flat_map(|room| {
+                    room.details.iter().filter_map(|detail| {
+                        match_some!(detail,
+                            tavern::Detail::Bar { aabr } => {
+                                let center = aabr.center();
+                                (center.with_z(room.bounds.min.z), room.bounds.center().xy())
+                            },
+                        )
+                    })
+                })
+                .choose(&mut ctx.rng)
+        {
+            let face_dir = Dir::from_unnormalized((room_center - bar_pos).as_::<f32>().with_z(0.0))
+                .unwrap_or_else(|| Dir::random_2d(&mut ctx.rng));
 
             consider.casual(
                 travel_to_point(tavern.door_wpos.xy().as_(), 0.5)
-                    .then(goto(bar_pos.as_() + Vec2::new(0.5, 0.5), WALKING_SPEED, 2.0))
+                    .then(goto(
+                        bar_pos.as_() + Vec2::new(0.5, 0.5),
+                        WALKING_SPEED,
+                        2.0,
+                    ))
                     // TODO: Just dance there for now, in the future do other stuff.
-                    .then(just(move |ctx, _| ctx.controller.do_dance(Some(face_dir))).repeat().stop_if(timeout(60.0)))
-                    .debug(|| "cook food").map(|_, _| ())
+                    .then(
+                        just(move |ctx, _| ctx.controller.do_dance(Some(face_dir)))
+                            .repeat()
+                            .stop_if(timeout(60.0)),
+                    )
+                    .debug(|| "cook food")
+                    .map(|_, _| ()),
             );
         }
 
@@ -1058,19 +1211,20 @@ fn villager(visiting_site: SiteId) -> impl Action<DefaultState> {
             // Choose a plaza in the site we're visiting to walk to
             if let Some(plaza_wpos) = choose_plaza(ctx, visiting_site) {
                 // Walk to the plaza...
-                Either::Left(travel_to_point(plaza_wpos, 0.5)
-                    .debug(|| "walk to plaza"))
+                Either::Left(travel_to_point(plaza_wpos, 0.5).debug(|| "walk to plaza"))
             } else {
                 // No plazas? :(
                 Either::Right(finish())
             }
-                // ...then socialize for some time before moving on
-                .then(socialize()
+            // ...then socialize for some time before moving on
+            .then(
+                socialize()
                     .repeat()
                     .map_state(|state: &mut DefaultState| &mut state.socialize_timer)
                     .stop_if(timeout(ctx.rng.random_range(30.0..90.0)))
-                    .debug(|| "wait at plaza"))
-                .map(|_, _| ())
+                    .debug(|| "wait at plaza"),
+            )
+            .map(|_, _| ())
         }));
     })
     .debug(move || format!("villager at site {:?}", visiting_site))
@@ -1127,45 +1281,78 @@ fn go_to_tavern(site_id: SiteId, tavern_plot: Id<site::Plot>) -> impl Action<Def
             let stage_aabr = stage_aabr.as_::<f32>();
             let stage_z = stage_z as f32;
 
-            travel_to_point(tavern.door_wpos.xy().as_() + 0.5, 0.8).then(now(move |ctx, (last_action, _)| {
-                let action = [0, 1, 2].into_iter().filter(|i| *last_action != Some(*i)).choose(&mut ctx.rng).expect("We have at least 2 elements");
-                let socialize_repeat = || socialize().map_state(|(_, timer)| timer).repeat();
-                match action {
-                    // Go and dance on a stage.
-                    0 => now(move |ctx, (last_action, _)| {
-                            *last_action = Some(action);
-                            goto(stage_aabr.min.map2(stage_aabr.max, |a, b| ctx.rng.random_range(a..b)).with_z(stage_z), WALKING_SPEED, 1.0)
-                        })
-                        .then(just(move |ctx,_| ctx.controller.do_dance(None)).repeat().stop_if(timeout(ctx.rng.random_range(20.0..30.0))))
-                        .map(|_, _| ())
-                        .debug(|| "Dancing on the stage")
-                        .boxed(),
-                    // Go and sit at a table.
-                    1 => now(move |ctx, (last_action, _)| {
-                            *last_action = Some(action);
-                            goto(chair_pos.as_() + 0.5, WALKING_SPEED, 1.0)
-                                .then(just(move |ctx, _| ctx.controller.do_sit(None, Some(chair_pos)))
-                                    // .then(socialize().map_state(|(_, timer)| timer))
-                                    .repeat().stop_if(timeout(ctx.rng.random_range(30.0..60.0)))
+            travel_to_point(tavern.door_wpos.xy().as_() + 0.5, 0.8)
+                .then(
+                    now(move |ctx, (last_action, _)| {
+                        let action = [0, 1, 2]
+                            .into_iter()
+                            .filter(|i| *last_action != Some(*i))
+                            .choose(&mut ctx.rng)
+                            .expect("We have at least 2 elements");
+                        let socialize_repeat =
+                            || socialize().map_state(|(_, timer)| timer).repeat();
+                        match action {
+                            // Go and dance on a stage.
+                            0 => now(move |ctx, (last_action, _)| {
+                                *last_action = Some(action);
+                                goto(
+                                    stage_aabr
+                                        .min
+                                        .map2(stage_aabr.max, |a, b| ctx.rng.random_range(a..b))
+                                        .with_z(stage_z),
+                                    WALKING_SPEED,
+                                    1.0,
                                 )
-                                .map(|_, _| ())
-                        })
-                        .debug(move || format!("Sitting in a chair at {} {} {}", chair_pos.x, chair_pos.y, chair_pos.z))
-                        .boxed(),
-                    // Go to the bar.
-                    _ => now(move |ctx, (last_action, _)| {
-                            *last_action = Some(action);
-                            goto(bar_pos.as_() + 0.5, WALKING_SPEED, 1.0).then(socialize_repeat().stop_if(timeout(ctx.rng.random_range(10.0..25.0)))).map(|_, _| ())
-                        })
-                        .debug(|| "At the bar")
-                        .boxed(),
-                }
-            })
-            .with_state((None::<u32>, every_range(5.0..10.0)))
-            .repeat())
-            .map(|_, _| ())
-            .debug(move || format!("At the tavern '{}'", tavern_name))
-            .l()
+                            })
+                            .then(
+                                just(move |ctx, _| ctx.controller.do_dance(None))
+                                    .repeat()
+                                    .stop_if(timeout(ctx.rng.random_range(20.0..30.0))),
+                            )
+                            .map(|_, _| ())
+                            .debug(|| "Dancing on the stage")
+                            .boxed(),
+                            // Go and sit at a table.
+                            1 => now(move |ctx, (last_action, _)| {
+                                *last_action = Some(action);
+                                goto(chair_pos.as_() + 0.5, WALKING_SPEED, 1.0)
+                                    .then(
+                                        just(move |ctx, _| {
+                                            ctx.controller.do_sit(None, Some(chair_pos))
+                                        })
+                                        // .then(socialize().map_state(|(_, timer)| timer))
+                                        .repeat()
+                                        .stop_if(timeout(ctx.rng.random_range(30.0..60.0))),
+                                    )
+                                    .map(|_, _| ())
+                            })
+                            .debug(move || {
+                                format!(
+                                    "Sitting in a chair at {} {} {}",
+                                    chair_pos.x, chair_pos.y, chair_pos.z
+                                )
+                            })
+                            .boxed(),
+                            // Go to the bar.
+                            _ => now(move |ctx, (last_action, _)| {
+                                *last_action = Some(action);
+                                goto(bar_pos.as_() + 0.5, WALKING_SPEED, 1.0)
+                                    .then(
+                                        socialize_repeat()
+                                            .stop_if(timeout(ctx.rng.random_range(10.0..25.0))),
+                                    )
+                                    .map(|_, _| ())
+                            })
+                            .debug(|| "At the bar")
+                            .boxed(),
+                        }
+                    })
+                    .with_state((None::<u32>, every_range(5.0..10.0)))
+                    .repeat(),
+                )
+                .map(|_, _| ())
+                .debug(move || format!("At the tavern '{}'", tavern_name))
+                .l()
         } else {
             just(|_, _| {}).r()
         }
@@ -1740,22 +1927,23 @@ fn monster() -> impl Action<DefaultState> {
                     c.alt - c.water_alt < -10.0 && (c.river.is_ocean() || c.river.is_lake())
                 });
             if !is_deep_water {
-            goto_2d(pos, 0.7, 8.0)
-        } else {
-            *bearing *= -1.0;
+                goto_2d(pos, 0.7, 8.0)
+            } else {
+                *bearing *= -1.0;
 
-            pos = ctx.actor.wpos.xy() + *bearing * 24.0;
+                pos = ctx.actor.wpos.xy() + *bearing * 24.0;
 
-            goto_2d(pos, 0.7, 8.0)
-        }
-        // If we are too far away from our goal position we can stop since we aren't going to a specific place.
-        .stop_if(move |ctx: &mut NpcCtx| {
-            ctx.actor.wpos.xy().distance_squared(pos) > (bearing_dist + 5.0).powi(2)
-        })
-        .debug({
-            let bearing = *bearing;
-            move || format!("Moving with a bearing of {:?}", bearing)
-        })
+                goto_2d(pos, 0.7, 8.0)
+            }
+            // If we are too far away from our goal position we can stop since we aren't going to a
+            // specific place.
+            .stop_if(move |ctx: &mut NpcCtx| {
+                ctx.actor.wpos.xy().distance_squared(pos) > (bearing_dist + 5.0).powi(2)
+            })
+            .debug({
+                let bearing = *bearing;
+                move || format!("Moving with a bearing of {:?}", bearing)
+            })
         },
     )
     .repeat()

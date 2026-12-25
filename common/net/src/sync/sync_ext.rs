@@ -70,11 +70,12 @@ impl WorldSyncExt for specs::World {
     /// Only used on the client.
     fn delete_entity_and_clear_uid_mapping(&mut self, uid: Uid) {
         // Clear from uid allocator
-        let maybe_entity = self.write_resource::<IdMaps>()
-                // Note, rtsim entity and character id mappings don't exist on the client but it is
-                // easier to reuse the same structure here since there is shared code that needs to
-                // lookup the entity from a uid.
-                .remove_entity(None, Some(uid), None, None);
+        let maybe_entity = self
+            .write_resource::<IdMaps>()
+            // Note, rtsim entity and character id mappings don't exist on the client but it is
+            // easier to reuse the same structure here since there is shared code that needs to
+            // lookup the entity from a uid.
+            .remove_entity(None, Some(uid), None, None);
         if let Some(entity) = maybe_entity
             && let Err(e) = self.delete_entity(entity)
         {

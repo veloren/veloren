@@ -434,47 +434,61 @@ pub fn travel_to_site<S: State>(tgt_site: SiteId, speed_factor: f32) -> impl Act
         if let Some(current_site) = ctx.actor.current_site
             && let Some(tracks) = path_between_towns(current_site, tgt_site, sites, ctx.world)
         {
-
-            let mut path_nodes = tracks.path
+            let mut path_nodes = tracks
+                .path
                 .into_iter()
-                .flat_map(move |(track_id, reversed)| (0..)
-                    .map(move |node_idx| (node_idx, track_id, reversed)));
+                .flat_map(move |(track_id, reversed)| {
+                    (0..).map(move |node_idx| (node_idx, track_id, reversed))
+                });
 
-            traverse_points(move |ctx| {
-                let (node_idx, track_id, reversed) = path_nodes.next()?;
-                let nodes = &ctx.world.civs().tracks.get(track_id).path().nodes;
+            traverse_points(
+                move |ctx| {
+                    let (node_idx, track_id, reversed) = path_nodes.next()?;
+                    let nodes = &ctx.world.civs().tracks.get(track_id).path().nodes;
 
-                // Handle the case where we walk paths backward
-                let idx = if reversed {
-                    nodes.len().checked_sub(node_idx + 1)
-                } else {
-                    Some(node_idx)
-                };
+                    // Handle the case where we walk paths backward
+                    let idx = if reversed {
+                        nodes.len().checked_sub(node_idx + 1)
+                    } else {
+                        Some(node_idx)
+                    };
 
-                if let Some(node) = idx.and_then(|idx| nodes.get(idx)) {
-                    // Find the centre of the track node's chunk
-                    let node_chunk_wpos = TerrainChunkSize::center_wpos(*node);
+                    if let Some(node) = idx.and_then(|idx| nodes.get(idx)) {
+                        // Find the centre of the track node's chunk
+                        let node_chunk_wpos = TerrainChunkSize::center_wpos(*node);
 
-                    // Refine the node position a bit more based on local path information
-                    Some(ctx.world.sim()
-                        .get_nearest_path(node_chunk_wpos)
-                        .map_or(node_chunk_wpos, |(_, wpos, _, _)| wpos.as_())
-                        .as_::<f32>())
-                } else {
-                    None
-                }
-            }, speed_factor)
-                .boxed()
+                        // Refine the node position a bit more based on local path information
+                        Some(
+                            ctx.world
+                                .sim()
+                                .get_nearest_path(node_chunk_wpos)
+                                .map_or(node_chunk_wpos, |(_, wpos, _, _)| wpos.as_())
+                                .as_::<f32>(),
+                        )
+                    } else {
+                        None
+                    }
+                },
+                speed_factor,
+            )
+            .boxed()
         } else if let Some(site) = sites.get(tgt_site) {
             // If all else fails, just walk toward the target site in a straight line
-            travel_to_point(site.wpos.map(|e| e as f32 + 0.5), speed_factor).debug(|| "travel to point fallback").boxed()
+            travel_to_point(site.wpos.map(|e| e as f32 + 0.5), speed_factor)
+                .debug(|| "travel to point fallback")
+                .boxed()
         } else {
-            // If we can't find a way to get to the site at all, there's nothing more to be done
+            // If we can't find a way to get to the site at all, there's nothing more to be
+            // done
             finish().boxed()
         }
-            // Stop the NPC early if we're near the site to prevent huddling around the centre
-            .stop_if(move |ctx: &mut NpcCtx| site_wpos.is_some_and(|site_wpos| ctx.actor.wpos.xy().distance_squared(site_wpos) < 16f32.powi(2)))
+        // Stop the NPC early if we're near the site to prevent huddling around the centre
+        .stop_if(move |ctx: &mut NpcCtx| {
+            site_wpos.is_some_and(|site_wpos| {
+                ctx.actor.wpos.xy().distance_squared(site_wpos) < 16f32.powi(2)
+            })
+        })
     })
-        .debug(move || format!("travel_to_site {:?}", tgt_site))
-        .map(|_, _| ())
+    .debug(move || format!("travel_to_site {:?}", tgt_site))
+    .map(|_, _| ())
 }
