@@ -74,3 +74,10 @@ hud-bag-split_swap_slots_drop_items =
         [few] { $slot_deficit } predmeti bodo padli na tla. Ali si prepričan_a?
        *[other] { $slot_deficit } predmetov bo padlo na tla. Ali si prepričan_a?
     }
+hud-bag-gear-tab = Oprema
+hud-bag-ingredients-tab = Sestavine
+hud-bag-quest-items-tab = Predmeti nalog
+hud-bag-toggle-expanded-window = Preklopi razširjeno okno
+hud-context-menu-use = Uporabi
+hud-context-menu-drop = Odvrzi
+hud-context-menu-cancel = Prekliči
