@@ -82,6 +82,12 @@ common-tool-instrument = Glasbilo
 ## Item Kinds
 
 common-kind-modular_component = Sestavni del
+    .sword = Del meča
+    .axe = Del sekire
+    .hammer = Del kladiva
+    .bow = Del loka
+    .staff = Del ognjene palice
+    .sceptre = Del žezla
 common-kind-glider = Zmaj
 common-kind-consumable = Porabljivo
 common-kind-utility = Koristno
@@ -138,3 +144,4 @@ hud-battle-mode = Bojni način
 hud-waypoint = Kažipot
 common-tool-debug = Razhroščevanje
 common-tool-throwable = Zalučano
+common-kind-quest = Naloga
